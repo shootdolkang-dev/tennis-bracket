@@ -30,6 +30,7 @@ const CONFIG = {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('테니스')
     .addItem('이번 주 대진표 지금 만들기', 'makeNow')
+    .addItem('날짜 골라서 대진표 만들기 (지난 주 등)', 'makeForDate')
     .addItem('다음 금요일 참가 열 추가', 'addNextColumn')
     .addSeparator()
     .addItem('자동 생성 켜기 (매주 금 오후 5시)', 'install')
@@ -62,6 +63,25 @@ function weeklyBracket() {
 function makeNow() {
   const ui = SpreadsheetApp.getUi();
   const date = upcomingFriday_();
+  const sheet = bracketSheet_();
+  const old = findBlock_(sheet, date);
+  if (old) {
+    const ok = ui.alert(title_(date) + '가 이미 있어요. 지우고 다시 만들까요?', ui.ButtonSet.YES_NO);
+    if (ok !== ui.Button.YES) return;
+    sheet.deleteRows(old.start, old.count);
+  }
+  ui.alert(build_(date));
+}
+
+/** 메뉴: 날짜를 입력받아 그 날짜 열의 체크로 대진표를 만든다(지난 주 기록 남기기 등). */
+function makeForDate() {
+  const ui = SpreadsheetApp.getUi();
+  const res = ui.prompt('어느 날짜 대진표를 만들까요?', '참가자 탭 제목 줄에 있는 날짜를 적어 주세요. 예: 26.12.04', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  const p = headerDate(res.getResponseText());
+  if (!p) { ui.alert('날짜를 읽지 못했어요. 26.12.04 처럼 적어 주세요.'); return; }
+  const year = p[0] ? (p[0] < 100 ? 2000 + p[0] : p[0]) : ymd_(upcomingFriday_())[0];
+  const date = new Date(Date.UTC(year, p[1] - 1, p[2]));
   const sheet = bracketSheet_();
   const old = findBlock_(sheet, date);
   if (old) {
@@ -229,7 +249,27 @@ function findBlock_(sheet, date) {
   return { start: start + 1, count: end - start };
 }
 
-/** 그 날짜 참가자를 읽어 대진표를 만들고 대진표 탭 맨 위에 쓴다. 결과 문장을 돌려준다. */
+/**
+ * 대진표 탭에서 새 덩어리가 들어갈 줄 번호를 정하고 자리를 만든다. 날짜가 최신인 덩어리가 위로 오게 한다.
+ * (이번 주는 맨 위, 지난 날짜를 나중에 만들면 그보다 최신인 덩어리들 아래)
+ */
+function makeRoom_(sheet, date, count) {
+  const last = sheet.getLastRow();
+  if (!last) return 1;
+  const p = ymd_(date), key = p[0] * 10000 + p[1] * 100 + p[2];
+  const col = sheet.getRange(1, 1, last, 1).getDisplayValues().map((r) => r[0].trim());
+  const older = col.findIndex((v) => {
+    const m = v.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s*대진표$/);
+    return !!m && Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]) < key;
+  });
+  if (older >= 0) { sheet.insertRowsBefore(older + 1, count); return older + 1; }
+  const top = last + 3; // 맨 아래에 빈 줄 2개 띄우고
+  const short = top + count - 1 - sheet.getMaxRows();
+  if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
+  return top;
+}
+
+/** 그 날짜 참가자를 읽어 대진표를 만들고 대진표 탭에 날짜순(최신이 위)으로 쓴다. 결과 문장을 돌려준다. */
 function build_(date) {
   ensureCourtRow_();
   const roster = readRoster_();
@@ -260,11 +300,11 @@ function build_(date) {
   const rows = toRows(title_(date), rounds, courts);
 
   const sheet = bracketSheet_();
-  if (sheet.getLastRow()) sheet.insertRowsBefore(1, rows.length);
+  const top = makeRoom_(sheet, date, rows.length);
   if (sheet.getMaxColumns() < rows[0].length) sheet.insertColumnsAfter(sheet.getMaxColumns(), rows[0].length - sheet.getMaxColumns());
-  sheet.getRange(1, 1, rows.length, rows[0].length).clearFormat().setValues(rows);
-  sheet.getRange(1, 1).setFontWeight('bold').setFontSize(12);
-  sheet.getRange(3, 1, 1, rows[0].length).setFontWeight('bold').setBackground('#D2E9FC');
+  sheet.getRange(top, 1, rows.length, rows[0].length).clearFormat().setValues(rows);
+  sheet.getRange(top, 1).setFontWeight('bold').setFontSize(12);
+  sheet.getRange(top + 2, 1, 1, rows[0].length).setFontWeight('bold').setBackground('#D2E9FC');
   return title_(date) + '를 만들었어요. 참가 ' + players.length + '명 · 코트 ' + courts + '면 · ' + rounds.length + '라운드';
 }
 
