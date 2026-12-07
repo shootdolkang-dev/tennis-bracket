@@ -85,6 +85,43 @@ main { max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200) var(--
   font-size: var(--blue-font-size-300); font-weight: var(--blue-font-weight-medium);
 }
 
+/* 탭 */
+.tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--blue-spacing-50);
+  background: var(--blue-color-fill-tertiary); border-radius: var(--blue-radius-large);
+  padding: var(--blue-spacing-50); margin-bottom: var(--blue-spacing-200);
+}
+.tab {
+  border: 0; background: transparent; border-radius: var(--blue-radius-medium); min-height: 40px;
+  font-size: var(--blue-font-size-300); font-weight: var(--blue-font-weight-medium); color: var(--blue-color-fg-secondary);
+}
+.tab[aria-selected="true"] {
+  background: var(--blue-color-bg-primary); color: var(--blue-color-fg-accent);
+  font-weight: var(--blue-font-weight-bold); box-shadow: var(--blue-shadow-level1);
+}
+
+/* 생성 규칙 */
+.rules { list-style: none; padding: 0; margin-top: var(--blue-spacing-150); }
+.rules li {
+  display: grid; grid-template-columns: 28px 1fr; gap: var(--blue-spacing-150); align-items: start;
+  padding: var(--blue-spacing-150) 0; border-top: 1px solid var(--blue-color-line-secondary);
+}
+.rules li:first-child { border-top: none; }
+.rules li:last-child { padding-bottom: 0; }
+.rule-no {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--blue-radius-rounded);
+  background: var(--blue-color-fill-accent-secondary); color: var(--blue-color-fg-accent-strong);
+  font-size: var(--blue-font-size-300); font-weight: var(--blue-font-weight-bold);
+}
+.rules p, .notes { font-size: var(--blue-font-size-300); color: var(--blue-color-fg-secondary); }
+.rules p { margin-top: var(--blue-spacing-25); }
+.notes { margin: var(--blue-spacing-150) 0 0; padding-left: var(--blue-spacing-250); display: grid; gap: var(--blue-spacing-75); }
+.table-scroll { overflow-x: auto; margin-top: var(--blue-spacing-150); border: 1px solid var(--blue-color-line-primary); border-radius: var(--blue-radius-large); }
+.table { width: 100%; min-width: 280px; border-collapse: collapse; font-size: var(--blue-font-size-300); }
+.table th, .table td { padding: var(--blue-spacing-100) var(--blue-spacing-150); text-align: left; white-space: nowrap; }
+.table th { background: var(--blue-color-fill-secondary); color: var(--blue-color-fg-secondary); font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-bold); }
+.table td { border-top: 1px solid var(--blue-color-line-secondary); }
+
 /* 날짜 선택 */
 .dates {
   display: flex; gap: var(--blue-spacing-100); overflow-x: auto; scrollbar-width: none;

@@ -21,6 +21,12 @@
 </header>
 
 <main>
+  <div class="tabs" role="tablist">
+    <button id="tab-bracket" class="tab" type="button" role="tab" aria-selected="true" aria-controls="view-bracket">대진표</button>
+    <button id="tab-rules" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-rules">생성 규칙</button>
+  </div>
+
+  <div id="view-bracket" role="tabpanel" aria-labelledby="tab-bracket">
   <p id="notice" class="msg" hidden></p>
 
   <div id="content" hidden>
@@ -54,6 +60,55 @@
       <h2>전체 대진표</h2>
       <p class="muted small">위아래 두 팀이 맞붙어요.</p>
       <div id="all" class="rounds"></div>
+    </section>
+  </div>
+  </div>
+
+  <div id="view-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+    <section class="card">
+      <h2>대진표는 이렇게 만들어져요</h2>
+      <p class="muted small">매주 금요일 오후 5시쯤, 그때까지 참가 체크한 사람으로 자동 생성돼요. 게스트도 회원과 똑같이 들어가요.</p>
+      <div class="stats">
+        <div class="stat"><span class="k">생성</span><span class="v">금 17시</span></div>
+        <div class="stat"><span class="k">라운드</span><span class="v">4</span></div>
+        <div class="stat"><span class="k">코트</span><span class="v">2~3면</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>짜는 기준</h2>
+      <p class="muted small">모두 맞출 수 없을 때는 위에 있는 기준이 먼저예요.</p>
+      <ol class="rules">
+        <li><span class="rule-no">1</span><div><b>게임 수를 고르게</b><p>덜 뛴 사람부터 코트에 들어가요. 한 사람과 다른 사람의 게임 수 차이는 1게임 이내예요.</p></div></li>
+        <li><span class="rule-no">2</span><div><b>대회팀은 같은 편으로</b><p>같이 대회에 나가는 두 사람은 하루 2게임까지 한 팀으로 뛰어요. 나머지 게임은 다른 사람과 섞여요.</p></div></li>
+        <li><span class="rule-no">3</span><div><b>남복은 남복, 여복은 여복</b><p>한 코트를 남자 넷 또는 여자 넷으로 먼저 채워요. 인원이 안 맞으면 혼복 대 혼복으로 짜요.</p></div></li>
+        <li><span class="rule-no">4</span><div><b>다양한 조합</b><p>같은 파트너, 같은 상대를 되풀이해서 만나지 않게 해요.</p></div></li>
+        <li><span class="rule-no">5</span><div><b>비슷한 실력끼리</b><p>두 팀의 실력 합이 비슷하고, 한 코트 안의 실력 차가 크지 않게 맞춰요. 실력 정보가 없으면 구력으로 대신해요.</p></div></li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>코트 수</h2>
+      <p class="muted small">참가 인원에 맞춰 정해져요. 예약 상황에 따라 운영자가 직접 정하기도 해요.</p>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>참가 인원</th><th>코트</th><th>한 라운드 대기</th></tr></thead>
+          <tbody>
+            <tr><td>4~7명</td><td>1면</td><td>0~3명</td></tr>
+            <tr><td>8~11명</td><td>2면</td><td>0~3명</td></tr>
+            <tr><td>12명 이상</td><td>3면</td><td>참가 인원 − 12명</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>알아 두면 좋아요</h2>
+      <ul class="notes">
+        <li>오후 5시 이후에 참가를 바꾸면 자동으로 다시 짜이지 않아요. 운영자에게 알려 주세요.</li>
+        <li>사정에 따라 운영자가 만들어진 대진표를 직접 고칠 수 있어요.</li>
+        <li>대진표에서 위아래로 놓인 두 팀이 맞붙어요.</li>
+      </ul>
     </section>
   </div>
 </main>

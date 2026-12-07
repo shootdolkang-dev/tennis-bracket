@@ -150,6 +150,16 @@
     }
   }
 
+  function showTab(name) {
+    for (const t of ['bracket', 'rules']) {
+      $('tab-' + t).setAttribute('aria-selected', String(t === name));
+      $('view-' + t).hidden = t !== name;
+    }
+  }
+  $('tab-bracket').addEventListener('click', () => { history.replaceState(null, '', location.pathname + location.search); showTab('bracket'); });
+  $('tab-rules').addEventListener('click', () => { history.replaceState(null, '', '#rules'); showTab('rules'); });
+  if (location.hash === '#rules') showTab('rules');
+
   $('reload').addEventListener('click', start);
   start();
 })();
