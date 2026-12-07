@@ -2,7 +2,7 @@
 window.BRACKET_CONFIG = {
   // 구글 시트 > 파일 > 공유 > 웹에 게시 > (대진표 탭) > 쉼표로 구분된 값(.csv) 주소
   // 비워 두면 sample.csv(예시 이름)로 보여줌
-  SHEET_CSV_URL: '',
+  SHEET_CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQBwuiLGCQJYz0Grn3YXcWHf4PMgYebzFowgrHNKXCeyYGfrzpksw1_hlOLEVxVPx3j_q2yNGBUdux9/pub?gid=1732796435&single=true&output=csv',
   TITLE: '금요일 테니스',
   MEETING: '매주 금요일 저녁 8시',
 };
