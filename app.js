@@ -72,7 +72,7 @@
     const sec = $('mine');
     if (!me || !current.players.includes(me)) {
       sec.hidden = true;
-      $('pick-hint').textContent = me ? `${me}님은 이 날 대진표에 없어요.` : '이름을 누르면 내 코트·파트너·상대만 모아 보여드려요.';
+      $('pick-hint').textContent = '내 이름을 골라서 대진을 확인할 수 있어요.';
       return;
     }
     sec.hidden = false;
@@ -126,7 +126,9 @@
 
   async function start() {
     $('title').textContent = cfg.TITLE || '테니스';
-    $('meta').textContent = `${cfg.MEETING || ''}${useSample ? ' · 예시 데이터' : ''}`;
+    $('meta').innerHTML = [['일시', cfg.WHEN], ['장소', cfg.WHERE], ['안내', useSample ? '예시 데이터예요' : '']]
+      .filter(([, v]) => v)
+      .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
     notice('');
     friday = Bracket.upcomingFriday();
     const [, fm, fd] = friday.split('-').map(Number);
@@ -134,6 +136,8 @@
     try {
       const keep = current && current.date;
       list = await fetchAll();
+      // 어느 날짜에도 없는 이름(예전에 고른 예시 이름 등)은 기억에서 지운다
+      if (me && !list.some((b) => b.players.includes(me))) { me = ''; save(''); }
       const thisWeek = list.find((b) => b.date === friday);
       current = list.find((b) => b.date === (keep || params.get('d'))) || thisWeek || list[0] || null;
       $('content').hidden = !current;

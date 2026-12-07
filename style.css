@@ -65,7 +65,10 @@ button:focus-visible { outline: 3px solid var(--blue-color-highlight); outline-o
   margin-right: var(--blue-spacing-100); border-radius: var(--blue-radius-rounded);
   background: var(--blue-color-fill-accent-primary); vertical-align: middle;
 }
-.bar p { font-size: var(--blue-font-size-300); }
+.info { display: grid; gap: var(--blue-spacing-25); margin-top: var(--blue-spacing-75); font-size: var(--blue-font-size-300); }
+.info > div { display: flex; align-items: baseline; gap: var(--blue-spacing-100); }
+.info dt { flex: none; color: var(--blue-color-fg-tertiary); font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-bold); }
+.info dd { color: var(--blue-color-fg-secondary); }
 .btn {
   flex: none; background: var(--blue-color-bg-primary); border: 1px solid var(--blue-color-line-primary);
   border-radius: var(--blue-radius-medium); padding: var(--blue-spacing-75) var(--blue-spacing-150);
