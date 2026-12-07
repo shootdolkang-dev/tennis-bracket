@@ -4,38 +4,58 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
 <title>금요일 테니스 대진표</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/spoqa/spoqa-han-sans@latest/css/SpoqaHanSansNeo.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <header class="top">
-    <h1 id="title">대진표</h1>
-    <p id="meta" class="muted">불러오는 중…</p>
-    <button id="reload" class="ghost" type="button">새로고침</button>
-  </header>
-
-  <section id="error" class="notice" hidden></section>
-
-  <section class="card">
-    <h2>내 이름 고르기</h2>
-    <div id="names" class="chips" role="list"></div>
-  </section>
-
-  <section id="mine" class="card" hidden>
-    <div class="mine-head">
-      <h2 id="mine-title"></h2>
-      <p id="mine-summary" class="muted"></p>
+<header class="bar">
+  <div class="bar-in">
+    <div>
+      <h1 id="title">테니스</h1>
+      <p id="meta" class="muted"></p>
     </div>
-    <ol id="mine-list" class="schedule"></ol>
-  </section>
+    <button id="reload" class="btn" type="button">새로고침</button>
+  </div>
+</header>
 
-  <section class="card">
-    <h2>전체 대진표</h2>
-    <div id="all"></div>
-  </section>
+<main>
+  <p id="notice" class="msg" hidden></p>
 
-  <footer class="muted small">왼쪽 열 두 명이 한 팀, 오른쪽 열 두 명이 한 팀이에요.</footer>
+  <div id="content" hidden>
+    <nav id="dates-wrap" aria-label="날짜 선택">
+      <div id="dates" class="dates"></div>
+    </nav>
+
+    <section class="card">
+      <div class="day-head">
+        <h2 id="day-title"></h2>
+        <span id="day-badge" class="tag tag-accent" hidden>이번 주</span>
+      </div>
+      <div id="stats" class="stats"></div>
+    </section>
+
+    <section class="card">
+      <h2>내 이름 고르기</h2>
+      <p id="pick-hint" class="muted small"></p>
+      <div id="names" class="chips"></div>
+    </section>
+
+    <section id="mine" class="card card-accent" hidden>
+      <div class="mine-head">
+        <h2 id="mine-title"></h2>
+        <p id="mine-summary" class="muted small"></p>
+      </div>
+      <ol id="mine-list" class="schedule"></ol>
+    </section>
+
+    <section class="card">
+      <h2>전체 대진표</h2>
+      <p class="muted small">위아래 두 팀이 맞붙어요.</p>
+      <div id="all" class="rounds"></div>
+    </section>
+  </div>
 </main>
 <script src="config.js"></script>
 <script src="bracket.js"></script>
