@@ -5,14 +5,24 @@
  *       시트를 새로고침 → 메뉴 "테니스 > 자동 생성 켜기" 를 한 번 실행.
  *
  * 참가자 탭: "이름" 제목 줄 오른쪽으로 금요일마다 날짜 열(체크박스).
- *            날짜 칸 바로 윗칸에 숫자를 적으면 그 주 코트 수.
+ *            제목 줄 바로 아래 "코트수" 줄: 날짜 아래 칸에 숫자를 적으면 그 주 코트 수.
+ *            비워 두면 참가 인원에 맞춰 2~3면으로 자동 결정(12명부터 3면).
+ *            함께 읽는 열(제목 줄 이름으로 찾음, 없어도 됨):
+ *              성별     여 / 남
+ *              시작년월 2023-03, 2023.3, 2023 처럼 → 구력 계산
+ *              실력     초급/중급/상급 또는 1~5 숫자. 비어 있으면 구력으로 대신함
+ *              대회팀   같이 대회 나가는 두 사람에게 같은 글자(A, B …). "해당 없음"은 없는 것으로 봄
+ *            "참여인원" 줄: 새 날짜 열을 만들 때 체크 수를 세는 수식을 넣는다.
+ *            게스트: 회원 아래 줄에 이름·성별·실력을 적고 그 날짜에 체크하면 회원과 똑같이 대진에 들어간다.
  * 대진표 탭: 날짜별 덩어리를 최신이 위로 오게 쌓는다. 사이트가 이 탭을 읽는다.
  */
 const CONFIG = {
   ROSTER_SHEET: '금요일 테니스 모임', // 참가자 탭 이름
   BRACKET_SHEET: '대진표',            // 대진표 탭 이름 (없으면 만든다)
-  COURTS: 3,                          // 기본 코트 수
+  MIN_COURTS: 2,                      // 코트수 칸이 비었을 때: 최소 코트 수
+  MAX_COURTS: 3,                      //                       최대 코트 수 (4명당 1면, 12명부터 3면)
   ROUNDS: 4,                          // 라운드 수
+  TEAM_GAMES: 2,                      // 대회팀이 하루에 같은 편으로 뛰는 게임 수(목표)
   HOUR: 17,                           // 매주 금요일 자동 생성 시각
   TZ: 'Asia/Seoul',
 };
@@ -34,6 +44,7 @@ function install() {
   ScriptApp.newTrigger('weeklyBracket').timeBased()
     .onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(CONFIG.HOUR).nearMinute(0).inTimezone(CONFIG.TZ).create();
   bracketSheet_();
+  ensureCourtRow_();
   addColumnFor_(upcomingFriday_());
   SpreadsheetApp.getUi().alert('매주 금요일 오후 5시쯤(5시~5시 15분) 대진표가 자동으로 만들어져요.');
 }
@@ -88,21 +99,69 @@ function readRoster_() {
   const values = sheet.getDataRange().getValues();
   const head = values.findIndex((r) => r.some((c) => String(c).trim() === '이름'));
   if (head < 0) throw new Error('참가자 탭에서 "이름" 제목 칸을 찾지 못했어요.');
-  const find = (t) => values[head].findIndex((c) => String(c).trim() === t);
-  return { sheet: sheet, values: values, head: head, nameCol: find('이름'), genderCol: find('성별'), tz: ss.getSpreadsheetTimeZone() };
+  const find = function () {
+    const want = Array.prototype.slice.call(arguments);
+    return values[head].findIndex((c) => want.indexOf(String(c).replace(/\s+/g, '')) >= 0);
+  };
+  const nameCol = find('이름');
+  const label = (r) => String(r[nameCol]).replace(/\s+/g, '');
+  const isCourtRow = (r) => label(r) === '코트수';
+  const isCountRow = (r) => ['참여인원', '참여자수', '참가인원', '참가자수'].indexOf(label(r)) >= 0;
+  return {
+    sheet: sheet, values: values, head: head, tz: ss.getSpreadsheetTimeZone(),
+    courtRow: values.findIndex((r, i) => i > head && isCourtRow(r)), // 없으면 -1
+    countRow: values.findIndex((r, i) => i > head && isCountRow(r)), // 없으면 -1
+    // 이름이 있는 줄은 회원이든 게스트든 모두 참가 대상. 코트수·참여인원 줄만 뺀다.
+    isMember: (r, i) => i > head && label(r) !== '' && !isCourtRow(r) && !isCountRow(r),
+    nameCol: nameCol, genderCol: find('성별'), startCol: find('시작년월', '구력'),
+    skillCol: find('실력', '레벨'), teamCol: find('대회팀', '대회파트너'),
+  };
 }
 
-/** 제목 줄에서 그 날짜 열을 찾는다. 날짜 서식 칸과 "12/11", "12월 11일" 글자 모두 인식. */
+/** 시작년월 칸 → 구력(년). 날짜 서식, "2023-03", "2023.3", "23년 3월", "2023" 모두 인식. 못 읽으면 null. */
+function yearsFrom_(v, now) {
+  let y, m = 1;
+  if (v instanceof Date) { y = v.getFullYear(); m = v.getMonth() + 1; }
+  else {
+    const t = String(v).match(/(\d{4}|\d{2})\s*[년.\-\/]?\s*(\d{1,2})?/);
+    if (!t) return null;
+    y = Number(t[1]); if (y < 100) y += 2000;
+    if (t[2]) m = Number(t[2]);
+  }
+  if (!(y > 1950) || m < 1 || m > 12) return null;
+  return Math.max(0, (now.getFullYear() - y) + (now.getMonth() + 1 - m) / 12);
+}
+
+/** 실력 점수 1~5. 실력 칸이 있으면 그 값, 없으면 구력으로 어림, 둘 다 없으면 3. */
+function levelOf_(skill, start, now) {
+  const t = String(skill).trim();
+  const word = {
+    '상': 5, '중상': 4, '중': 3, '중하': 2, '하': 1,
+    '상급': 5, '중상급': 4, '중급': 3, '중금': 3, '초중급': 2, '초급': 1, '입문': 1,
+  }[t.replace(/\s+/g, '')];
+  if (word) return word;
+  const n = Number(t);
+  if (t && n >= 1 && n <= 5) return n;
+  const yrs = yearsFrom_(start, now);
+  if (yrs == null) return 3;
+  return yrs < 1 ? 1 : yrs < 2 ? 2 : yrs < 4 ? 3 : yrs < 7 ? 4 : 5;
+}
+
+/** 제목 줄에서 그 날짜 열을 찾는다. 날짜 서식 칸과 "26.12.11", "12/11", "12월 11일" 글자 모두 인식. */
 function dateColumn_(roster, date) {
   const want = ymd_(date);
   return roster.values[roster.head].findIndex((c) => {
-    if (c instanceof Date) {
-      const p = Utilities.formatDate(c, roster.tz, 'yyyy-M-d').split('-').map(Number);
-      return p[1] === want[1] && p[2] === want[2];
-    }
-    const m = String(c).match(/(\d{1,2})\s*[\/.월\-]\s*(\d{1,2})/);
-    return !!m && Number(m[1]) === want[1] && Number(m[2]) === want[2];
+    const p = c instanceof Date
+      ? Utilities.formatDate(c, roster.tz, 'yyyy-M-d').split('-').map(Number)
+      : headerDate(c);
+    return !!p && p[1] === want[1] && p[2] === want[2] && (!p[0] || p[0] % 100 === want[0] % 100);
   });
+}
+
+/** 대회팀 칸 → 팀 이름. "해당 없음", "없음", "-", "x" 는 팀 없음. */
+function teamOf_(v) {
+  const t = String(v).trim();
+  return /^(해당\s*없음|없음|무|x|-|–)?$/i.test(t) ? '' : t;
 }
 
 function isChecked_(v) {
@@ -110,20 +169,46 @@ function isChecked_(v) {
   return ['true', 'o', 'ㅇ', 'v', 'y', '1', '참', '참석', '✓', '✔'].indexOf(String(v).trim().toLowerCase()) >= 0;
 }
 
-/** 참가 열을 성별(없으면 이름) 열 바로 오른쪽에 끼워 넣는다 → 가장 가까운 금요일이 항상 이름 옆. */
+/** 제목 줄 바로 아래에 "코트수" 줄이 없으면 만든다(이름 칸에 '코트수'). */
+function ensureCourtRow_() {
+  const roster = readRoster_();
+  if (roster.courtRow >= 0) return;
+  const sheet = roster.sheet, row = roster.head + 2; // 새 줄의 줄 번호(1부터)
+  sheet.insertRowAfter(roster.head + 1);
+  sheet.getRange(row, 1, 1, sheet.getMaxColumns()).clearContent().clearDataValidations();
+  sheet.getRange(row, roster.nameCol + 1).setValue('코트수');
+}
+
+/** 참가 열을 정보 열(이름·성별·시작년월·실력·대회팀) 바로 오른쪽에 끼워 넣는다 → 가장 가까운 금요일이 항상 정보 열 옆. */
 function addColumnFor_(date) {
+  ensureCourtRow_();
   const roster = readRoster_();
   if (dateColumn_(roster, date) >= 0) return false;
-  const after = (roster.genderCol >= 0 ? roster.genderCol : roster.nameCol) + 1; // 1부터 세는 열 번호
+  const after = Math.max(roster.nameCol, roster.genderCol, roster.startCol, roster.skillCol, roster.teamCol) + 1; // 1부터 세는 열 번호
   const sheet = roster.sheet;
   sheet.insertColumnAfter(after);
   const col = after + 1;
   const p = ymd_(date);
-  sheet.getRange(roster.head + 1, col).setValue(new Date(p[0], p[1] - 1, p[2])).setNumberFormat('M/d');
-  let last = roster.head;
-  roster.values.forEach((r, i) => { if (i > roster.head && String(r[roster.nameCol]).trim()) last = i; });
-  if (last > roster.head) sheet.getRange(roster.head + 2, col, last - roster.head, 1).clearContent().insertCheckboxes();
-  if (roster.head > 0) sheet.getRange(roster.head, col).clearContent().clearDataValidations();
+  const two = (n) => ('0' + n).slice(-2);
+  sheet.getRange(roster.head + 1, col).setNumberFormat('@').setValue(two(p[0] % 100) + '.' + two(p[1]) + '.' + two(p[2])); // 26.12.18
+  // 첫 회원 줄부터, 정보 열에 뭔가 적힌 마지막 줄까지 체크박스.
+  // 이름이 아직 빈 게스트 자리(No. 칸에 "게스트2" 등)도 포함된다. 코트수·참여인원 줄은 뺀다.
+  let first = -1, last = -1;
+  roster.values.forEach((r, i) => {
+    if (roster.isMember(r, i) && first < 0) first = i;
+    if (i > roster.head && r.slice(0, after).some((c) => String(c).trim() !== '')) last = i;
+  });
+  if (first >= 0) {
+    for (let i = first; i <= last; i++) {
+      if (i !== roster.courtRow && i !== roster.countRow) sheet.getRange(i + 1, col).clearContent().insertCheckboxes();
+    }
+    if (roster.countRow >= 0) {
+      // 게스트를 아래에 더 적어도 세어지도록 넉넉히 30줄 아래까지
+      const a = sheet.getRange(first + 1, col).getA1Notation(), b = sheet.getRange(last + 31, col).getA1Notation();
+      sheet.getRange(roster.countRow + 1, col).clearDataValidations().setNumberFormat('0').setFormula('=COUNTIF(' + a + ':' + b + ',TRUE)');
+    }
+  }
+  sheet.getRange(roster.courtRow + 1, col).clearDataValidations().clearContent().setNumberFormat('0');
   return true;
 }
 
@@ -146,22 +231,32 @@ function findBlock_(sheet, date) {
 
 /** 그 날짜 참가자를 읽어 대진표를 만들고 대진표 탭 맨 위에 쓴다. 결과 문장을 돌려준다. */
 function build_(date) {
+  ensureCourtRow_();
   const roster = readRoster_();
   const col = dateColumn_(roster, date);
   if (col < 0) return label_(date) + ' 참가 열이 없어요. 제목 줄에 날짜 열을 먼저 만들어 주세요.';
 
   const players = [];
+  const now = new Date();
+  const at = (r, c) => (c >= 0 ? r[c] : '');
+  const used = {};
   roster.values.forEach((r, i) => {
-    const name = String(r[roster.nameCol]).trim();
-    if (i > roster.head && name && isChecked_(r[col])) {
-      players.push({ name: name, gender: roster.genderCol >= 0 ? String(r[roster.genderCol]).trim() : '' });
+    if (roster.isMember(r, i) && isChecked_(r[col])) {
+      // 같은 이름(예: "게스트" 두 줄)은 2, 3 … 을 붙여 구분
+      const base = String(r[roster.nameCol]).trim();
+      used[base] = (used[base] || 0) + 1;
+      players.push({
+        name: used[base] > 1 ? base + used[base] : base,
+        gender: String(at(r, roster.genderCol)).trim(),
+        level: levelOf_(at(r, roster.skillCol), at(r, roster.startCol), now),
+        team: teamOf_(at(r, roster.teamCol)),
+      });
     }
   });
   if (players.length < 4) return label_(date) + ' 참가 체크가 ' + players.length + '명이라 대진표를 만들지 않았어요(4명부터).';
 
-  const above = roster.head > 0 ? Number(roster.values[roster.head - 1][col]) : 0;
-  const courts = Math.min(above >= 1 ? Math.floor(above) : CONFIG.COURTS, Math.floor(players.length / 4));
-  const rounds = generateBracket(players, courts, CONFIG.ROUNDS, Math.random);
+  const courts = courtCount(players.length, roster.values[roster.courtRow][col]);
+  const rounds = generateBracket(players, courts, CONFIG.ROUNDS, Math.random, CONFIG.TEAM_GAMES);
   const rows = toRows(title_(date), rounds, courts);
 
   const sheet = bracketSheet_();
@@ -175,55 +270,109 @@ function build_(date) {
 
 // ───────────────────────── 대진 짜기 (시트와 무관한 순수 함수) ─────────────────────────
 
+/** 제목 줄의 날짜 글자 → [년(없으면 0), 월, 일]. "26.12.11", "2026-12-11", "12/11", "12월 11일". 날짜가 아니면 null. */
+function headerDate(text) {
+  const t = String(text).trim();
+  let m = t.match(/^(\d{4}|\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})\s*일?$/);
+  let p = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  if (!p) {
+    m = t.match(/^(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})\s*일?$/);
+    p = m ? [0, Number(m[1]), Number(m[2])] : null;
+  }
+  return p && p[1] >= 1 && p[1] <= 12 && p[2] >= 1 && p[2] <= 31 ? p : null;
+}
+
 /**
- * players: [{name, gender}] → [{matches: [{court, teams: [[a,b],[c,d]]}], waiting: [name]}]
- * - 게임 수가 적은 사람부터 코트에 넣어 게임 수를 고르게 맞춘다(쉬는 사람이 돌아가며 나온다).
- * - 같은 파트너·같은 상대가 되풀이되지 않게, 두 팀의 남녀 구성이 비슷하게 짠다.
+ * 그 주 코트 수. 코트수 칸에 숫자가 있으면 그 값, 비었으면 인원에 맞춰 MIN~MAX 사이(4명당 1면).
+ * 어느 쪽이든 4명이 안 되는 코트는 만들지 않는다.
  */
-function generateBracket(players, courts, rounds, rng) {
+function courtCount(people, typed) {
+  const fit = Math.floor(people / 4);
+  const n = Math.floor(Number(typed));
+  if (String(typed).trim() !== '' && n >= 1) return Math.min(n, fit);
+  return Math.min(Math.max(fit, CONFIG.MIN_COURTS), CONFIG.MAX_COURTS, fit);
+}
+
+/**
+ * players: [{name, gender, level(1~5), team}] → [{matches: [{court, teams: [[a,b],[c,d]]}], waiting: [name]}]
+ * 우선순위(위가 먼저):
+ *  1. 인당 게임 수를 고르게 — 게임 수가 적은 사람부터 코트에 넣는다(차이 1 이내).
+ *  2. 대회팀은 teamGames 게임까지 같은 편으로.
+ *  3. 남복은 남복끼리, 여복은 여복끼리. 안 되면 혼복 대 혼복.
+ *  4. 같은 파트너·같은 상대가 되풀이되지 않게.
+ *  5. 두 팀 실력 합이 비슷하게, 한 코트 안 실력 차가 크지 않게.
+ */
+function generateBracket(players, courts, rounds, rng, teamGames) {
   const rand = rng || Math.random;
+  const quota = teamGames == null ? 2 : teamGames;
   const shuffle = (arr) => {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   };
   const key = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
-  const games = {}, partner = {}, opponent = {}, woman = {};
-  players.forEach((p) => { games[p.name] = 0; woman[p.name] = /^(여|f|w)/i.test(p.gender || '') ? 1 : 0; });
-  const seats = courts * 4;
+  const names = players.map((p) => p.name);
+  const games = {}, partner = {}, opponent = {}, woman = {}, level = {}, team = {};
+  players.forEach((p) => {
+    games[p.name] = 0;
+    woman[p.name] = /^(여|f|w)/i.test(p.gender || '') ? 1 : 0;
+    level[p.name] = p.level >= 1 ? Number(p.level) : 3;
+    team[p.name] = p.team || '';
+  });
+  const mates = (a, b) => team[a] !== '' && team[a] === team[b];
+  const n = names.length, seats = courts * 4;
 
-  const cost = (order) => {
+  const pairCost = (a, b) => {
+    const k = partner[key(a, b)] || 0;
+    return mates(a, b) && k < quota ? -40 : 12 * k;
+  };
+  const oppCost = (a, b) => 3 * (opponent[key(a, b)] || 0) + (mates(a, b) ? 6 : 0);
+  const courtCost = (a, b, x, y) => {
+    let c = pairCost(a, b) + pairCost(x, y) + oppCost(a, x) + oppCost(a, y) + oppCost(b, x) + oppCost(b, y);
+    const w1 = woman[a] + woman[b], w2 = woman[x] + woman[y], w = w1 + w2;
+    if (w === 2) c += w1 === 1 ? 20 : 50;      // 혼복 대 혼복 / 여복 대 남복
+    else if (w === 1 || w === 3) c += 35;      // 한 명만 다른 성별
+    const la = level[a], lb = level[b], lx = level[x], ly = level[y];
+    c += 5 * Math.abs(la + lb - lx - ly) + 2 * (Math.max(la, lb, lx, ly) - Math.min(la, lb, lx, ly));
+    return c;
+  };
+  // 앞 seats명이 코트(4명씩), 나머지가 대기. 게임 수 합이 작을수록(=덜 뛴 사람이 뛸수록) 무조건 유리.
+  const cost = (o) => {
     let c = 0;
-    for (let k = 0; k < order.length; k += 4) {
-      const a = order[k], b = order[k + 1], x = order[k + 2], y = order[k + 3];
-      c += 10 * ((partner[key(a, b)] || 0) + (partner[key(x, y)] || 0));
-      c += 2 * ((opponent[key(a, x)] || 0) + (opponent[key(a, y)] || 0) + (opponent[key(b, x)] || 0) + (opponent[key(b, y)] || 0));
-      c += 3 * Math.abs(woman[a] + woman[b] - woman[x] - woman[y]);
-    }
+    for (let k = 0; k < seats; k += 4) c += courtCost(o[k], o[k + 1], o[k + 2], o[k + 3]);
+    for (let k = 0; k < seats; k++) c += 1000 * games[o[k]];
     return c;
   };
 
   const out = [];
   for (let r = 0; r < rounds; r++) {
-    const order = shuffle(players.map((p) => p.name)).sort((a, b) => games[a] - games[b]);
-    const playing = order.slice(0, seats), waiting = order.slice(seats);
-
     let best = null, bestCost = Infinity;
-    for (let t = 0; t < 600 && bestCost > 0; t++) {
-      const cand = shuffle(playing), c = cost(cand);
-      if (c < bestCost) { best = cand; bestCost = c; }
+    for (let t = 0; t < 24; t++) {
+      const o = shuffle(names);
+      let cur = cost(o), improved = true;
+      while (improved) {
+        improved = false;
+        for (let i = 0; i < seats; i++) {
+          for (let j = i + 1; j < n; j++) {
+            const tmp = o[i]; o[i] = o[j]; o[j] = tmp;
+            const c = cost(o);
+            if (c < cur) { cur = c; improved = true; } else { o[j] = o[i]; o[i] = tmp; }
+          }
+        }
+      }
+      if (cur < bestCost) { best = o.slice(); bestCost = cur; }
     }
 
     const matches = [];
-    for (let k = 0; k < best.length; k += 4) {
+    for (let k = 0; k < seats; k += 4) {
       const a = best[k], b = best[k + 1], x = best[k + 2], y = best[k + 3];
       partner[key(a, b)] = (partner[key(a, b)] || 0) + 1;
       partner[key(x, y)] = (partner[key(x, y)] || 0) + 1;
       [[a, x], [a, y], [b, x], [b, y]].forEach((q) => { opponent[key(q[0], q[1])] = (opponent[key(q[0], q[1])] || 0) + 1; });
-      [a, b, x, y].forEach((n) => { games[n]++; });
+      [a, b, x, y].forEach((p) => { games[p]++; });
       matches.push({ court: k / 4 + 1, teams: [[a, b], [x, y]] });
     }
-    out.push({ matches: matches, waiting: waiting });
+    out.push({ matches: matches, waiting: best.slice(seats) });
   }
   return out;
 }
@@ -252,4 +401,4 @@ function toRows(title, rounds, courts) {
   return rows;
 }
 
-if (typeof module !== 'undefined') module.exports = { generateBracket: generateBracket, toRows: toRows };
+if (typeof module !== 'undefined') module.exports = { headerDate: headerDate, teamOf_: teamOf_, courtCount: courtCount, generateBracket: generateBracket, toRows: toRows, levelOf_: levelOf_, yearsFrom_: yearsFrom_ };
