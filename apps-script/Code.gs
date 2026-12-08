@@ -16,6 +16,11 @@
  *            "참여인원" 줄: 새 날짜 열을 만들 때 체크 수를 세는 수식을 넣는다.
  *            게스트: 회원 아래 줄에 이름·성별·실력을 적고 그 날짜에 체크하면 회원과 똑같이 대진에 들어간다.
  * 대진표 탭: 날짜별 덩어리를 최신이 위로 오게 쌓는다. 사이트가 이 탭을 읽는다.
+ *
+ * 참가 신청(사이트의 "참가 신청" 탭): 이 스크립트를 웹 앱으로 배포하면, 회원이 사이트에서 이름을 고르고
+ *   참가를 누를 때 참가자 탭의 체크가 바뀐다. 앞으로 WEEKS_AHEAD 주치 금요일을 받고, 금요일 CLOSE_HOUR 시에 마감.
+ *   배포: Apps Script 오른쪽 위 "배포 > 새 배포 > 유형: 웹 앱 > 실행: 나 > 액세스: 모든 사용자".
+ *   코드를 고친 뒤에는 "배포 관리 > 수정(연필) > 버전: 새 버전 > 배포" 를 해야 웹 앱에 반영된다.
  */
 const CONFIG = {
   ROSTER_SHEET: '금요일 테니스 모임', // 참가자 탭 이름
@@ -28,6 +33,8 @@ const CONFIG = {
   LATE_FROM_ROUND: 3,                 // 3면인 날: 나머지 코트(9시부터)는 이 라운드부터 배정
   TEAM_GAMES: Infinity,               // "대회팀 게임수" 칸이 비었을 때: Infinity = 전체(매 게임 같은 편). 숫자로 바꾸면 그 게임 수까지
   HOUR: 17,                           // 매주 금요일 자동 생성 시각
+  WEEKS_AHEAD: 5,                     // 참가 신청을 받는 금요일 수(이번 주 포함)
+  CLOSE_HOUR: 12,                     // 참가 신청 마감: 그 금요일 이 시각(낮 12시)
   TZ: 'Asia/Seoul',
 };
 
@@ -35,7 +42,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('테니스')
     .addItem('이번 주 대진표 지금 만들기', 'makeNow')
     .addItem('날짜 골라서 대진표 만들기 (지난 주 등)', 'makeForDate')
-    .addItem('다음 금요일 참가 열 추가', 'addNextColumn')
+    .addItem('앞으로 5주 참가 열 만들기', 'addNextColumn')
     .addSeparator()
     .addItem('자동 생성 켜기 (매주 금 오후 5시)', 'install')
     .addToUi();
@@ -50,7 +57,7 @@ function install() {
     .onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(CONFIG.HOUR).nearMinute(0).inTimezone(CONFIG.TZ).create();
   bracketSheet_();
   ensureCourtRow_();
-  addColumnFor_(upcomingFriday_());
+  ensureWeeks_();
   SpreadsheetApp.getUi().alert('매주 금요일 오후 5시쯤(5시~5시 15분) 대진표가 자동으로 만들어져요.');
 }
 
@@ -58,9 +65,7 @@ function install() {
 function weeklyBracket() {
   const date = upcomingFriday_();
   if (!findBlock_(bracketSheet_(), date)) build_(date);
-  const next = new Date(date.getTime());
-  next.setUTCDate(next.getUTCDate() + 7);
-  addColumnFor_(next);
+  ensureWeeks_();
 }
 
 /** 메뉴: 이번 주(다가오는 금요일) 대진표를 지금 만든다. 있으면 물어보고 다시 만든다. */
@@ -96,11 +101,99 @@ function makeForDate() {
   ui.alert(build_(date));
 }
 
-/** 메뉴: 다음 금요일 참가 열을 만든다(이번 주 열이 없으면 이번 주 것부터). */
+/** 메뉴: 앞으로 WEEKS_AHEAD 주치 금요일 참가 열을 만든다(이미 있는 날짜는 건너뜀). */
 function addNextColumn() {
-  let date = upcomingFriday_();
-  if (dateColumn_(readRoster_(), date) >= 0) date.setUTCDate(date.getUTCDate() + 7);
-  SpreadsheetApp.getUi().alert(addColumnFor_(date) ? label_(date) + ' 열을 추가했어요.' : label_(date) + ' 열이 이미 있어요.');
+  const made = ensureWeeks_();
+  SpreadsheetApp.getUi().alert(made.length ? made.join(', ') + ' 열을 추가했어요.' : '앞으로 ' + CONFIG.WEEKS_AHEAD + '주 참가 열이 이미 다 있어요.');
+}
+
+/** 이번 주부터 WEEKS_AHEAD 주치 금요일 열이 없으면 만든다. 만든 날짜 이름들을 돌려준다. */
+function ensureWeeks_() {
+  const made = [];
+  for (let k = 0; k < CONFIG.WEEKS_AHEAD; k++) {
+    const d = upcomingFriday_();
+    d.setUTCDate(d.getUTCDate() + 7 * k);
+    if (addColumnFor_(d)) made.push(label_(d));
+  }
+  return made;
+}
+
+// ───────────────────────── 참가 신청 (웹 앱) ─────────────────────────
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 사이트가 참가 현황을 읽는다. */
+function doGet() {
+  try { return json_(joinState_()); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
+}
+
+/** 사이트가 참가/취소를 보낸다. 본문: {"name": "이름", "date": "2026-12-11", "attend": true} */
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  let out;
+  try {
+    lock.waitLock(15000);
+    const req = JSON.parse(e.postData.contents);
+    out = setAttend_(String(req.name || '').trim(), String(req.date || ''), req.attend === true);
+  } catch (err) {
+    out = { ok: false, error: String(err && err.message || err) };
+  } finally {
+    try { lock.releaseLock(); } catch (err) { /* 이미 풀림 */ }
+  }
+  return json_(out);
+}
+
+/** 지금 시각(한국)을 yyyymmddHH 숫자로. 마감 비교용. */
+function nowKey_() { return Number(Utilities.formatDate(new Date(), CONFIG.TZ, 'yyyyMMddHH')); }
+
+/**
+ * 참가 현황: 오늘 이후 금요일 열(가까운 날부터 WEEKS_AHEAD 개)과 날짜별 참가자 이름, 고를 수 있는 이름 목록.
+ * 이름만 내보낸다(성별·실력 등 다른 열은 내보내지 않음).
+ */
+function joinState_() {
+  const roster = readRoster_();
+  const now = nowKey_(), today = Math.floor(now / 100);
+  const members = [];
+  roster.values.forEach((r, i) => {
+    const name = String(r[roster.nameCol]).trim();
+    if (roster.isMember(r, i) && members.indexOf(name) < 0) members.push(name);
+  });
+  const dates = dateColumns_(roster)
+    .filter((d) => d.key >= today)
+    .sort((a, b) => a.key - b.key)
+    .slice(0, CONFIG.WEEKS_AHEAD)
+    .map((d) => {
+      const names = [];
+      roster.values.forEach((r, i) => {
+        const name = String(r[roster.nameCol]).trim();
+        if (roster.isMember(r, i) && isChecked_(r[d.col]) && names.indexOf(name) < 0) names.push(name);
+      });
+      const two = (n) => ('0' + n).slice(-2);
+      return {
+        date: d.ymd[0] + '-' + two(d.ymd[1]) + '-' + two(d.ymd[2]),
+        closed: now >= d.key * 100 + CONFIG.CLOSE_HOUR,
+        names: names,
+      };
+    });
+  return { ok: true, closeHour: CONFIG.CLOSE_HOUR, members: members, dates: dates };
+}
+
+/** 한 사람의 한 날짜 참가를 켜거나 끈다. 마감 뒤에는 바꿀 수 없다. 바뀐 뒤의 참가 현황을 돌려준다. */
+function setAttend_(name, date, attend) {
+  const roster = readRoster_();
+  const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) throw new Error('날짜를 읽지 못했어요.');
+  const key = Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]);
+  const col = dateColumns_(roster).filter((d) => d.key === key)[0];
+  if (!col) throw new Error('그 날짜는 아직 참가 신청을 받지 않아요.');
+  if (nowKey_() >= key * 100 + CONFIG.CLOSE_HOUR) throw new Error('참가 신청이 마감됐어요. 운영자에게 알려 주세요.');
+  const row = roster.values.findIndex((r, i) => roster.isMember(r, i) && String(r[roster.nameCol]).trim() === name);
+  if (!name || row < 0) throw new Error('명단에 없는 이름이에요.');
+  roster.sheet.getRange(row + 1, col.col + 1).setValue(attend);
+  SpreadsheetApp.flush();
+  return joinState_();
 }
 
 // ───────────────────────── 시트 읽기·쓰기 ─────────────────────────
@@ -184,6 +277,21 @@ function dateColumn_(roster, date) {
 }
 
 /** 대회팀 칸 → 팀 이름. "해당 없음", "없음", "-", "x" 는 팀 없음. */
+/** 제목 줄의 날짜 열들: [{col(0부터), key(yyyymmdd), ymd:[y,m,d]}], 왼쪽부터. 연도가 없으면 올해로 본다. */
+function dateColumns_(roster) {
+  const thisYear = Number(Utilities.formatDate(new Date(), CONFIG.TZ, 'yyyy'));
+  const out = [];
+  roster.values[roster.head].forEach((c, col) => {
+    const p = c instanceof Date
+      ? Utilities.formatDate(c, roster.tz, 'yyyy-M-d').split('-').map(Number)
+      : headerDate(c);
+    if (!p) return;
+    const y = p[0] ? (p[0] < 100 ? 2000 + p[0] : p[0]) : thisYear;
+    out.push({ col: col, key: y * 10000 + p[1] * 100 + p[2], ymd: [y, p[1], p[2]] });
+  });
+  return out;
+}
+
 /** 대회팀 게임수 칸 → 숫자. "전체", "매 게임", "모두" 는 제한 없음(Infinity). 비었거나 못 읽으면 null(기본값 사용). */
 function teamGamesOf_(v) {
   const t = String(v).replace(/\s+/g, '');
@@ -217,11 +325,16 @@ function addColumnFor_(date) {
   ensureCourtRow_();
   const roster = readRoster_();
   if (dateColumn_(roster, date) >= 0) return false;
-  const after = Math.max(roster.nameCol, roster.genderCol, roster.startCol, roster.skillCol, roster.teamCol, roster.teamGamesCol) + 1; // 1부터 세는 열 번호
+  const after = Math.max(roster.nameCol, roster.genderCol, roster.startCol, roster.skillCol, roster.teamCol, roster.teamGamesCol) + 1; // 정보 열의 끝(1부터 세는 열 번호)
   const sheet = roster.sheet;
-  sheet.insertColumnAfter(after);
-  const col = after + 1;
-  const p = ymd_(date);
+  // 날짜 열은 최신이 왼쪽. 새 날짜보다 이른 첫 날짜 열 앞에 끼워 넣고, 없으면 날짜 열들 맨 오른쪽에 붙인다.
+  const p = ymd_(date), key = p[0] * 10000 + p[1] * 100 + p[2];
+  const dates = dateColumns_(roster);
+  const older = dates.filter((d) => d.key < key)[0];
+  let col;
+  if (older) { sheet.insertColumnBefore(older.col + 1); col = older.col + 1; }
+  else if (dates.length) { const lastCol = dates[dates.length - 1].col + 1; sheet.insertColumnAfter(lastCol); col = lastCol + 1; }
+  else { sheet.insertColumnAfter(after); col = after + 1; }
   const two = (n) => ('0' + n).slice(-2);
   sheet.getRange(roster.head + 1, col).setNumberFormat('@').setValue(two(p[0] % 100) + '.' + two(p[1]) + '.' + two(p[2])); // 26.12.18
   // 첫 회원 줄부터, 정보 열에 뭔가 적힌 마지막 줄까지 체크박스.

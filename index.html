@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light">
 <title>비바테니스모임 대진표</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/spoqa/spoqa-han-sans@latest/css/SpoqaHanSansNeo.css">
-<link rel="stylesheet" href="style.css?v=20261208-5">
+<link rel="stylesheet" href="style.css?v=20261209-1">
 </head>
 <body>
 <header class="bar">
@@ -23,6 +23,7 @@
 <main>
   <div class="tabs" role="tablist">
     <button id="tab-bracket" class="tab" type="button" role="tab" aria-selected="true" aria-controls="view-bracket">대진표</button>
+    <button id="tab-join" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-join" hidden>참가 신청</button>
     <button id="tab-rules" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-rules">생성 규칙</button>
   </div>
 
@@ -64,10 +65,24 @@
   </div>
   </div>
 
+  <div id="view-join" role="tabpanel" aria-labelledby="tab-join" hidden>
+    <p id="join-msg" class="msg" hidden></p>
+    <section class="card">
+      <h2>내 이름</h2>
+      <p id="join-hint" class="muted small">이름을 고른 뒤 아래에서 참가할 날짜를 눌러 주세요.</p>
+      <div id="join-names" class="chips"></div>
+    </section>
+    <section class="card">
+      <h2>참가 신청</h2>
+      <p id="join-rule" class="muted small"></p>
+      <div id="join-dates" class="join-list"><p class="muted small">불러오는 중…</p></div>
+    </section>
+  </div>
+
   <div id="view-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
     <section class="card">
       <h2>대진표는 이렇게 만들어져요</h2>
-      <p class="muted small">매주 금요일 오후 5시쯤, 그때까지 참가 체크한 사람으로 자동 생성돼요. 게스트도 회원과 똑같이 들어가요.</p>
+      <p class="muted small">참가 신청은 금요일 낮 12시에 마감하고, 오후 5시쯤 신청한 사람으로 대진표가 자동 생성돼요. 게스트도 회원과 똑같이 들어가요.</p>
       <div class="stats">
         <div class="stat"><span class="k">생성</span><span class="v">금 17시</span></div>
         <div class="stat"><span class="k">라운드</span><span class="v">7</span></div>
@@ -104,15 +119,15 @@
     <section class="card">
       <h2>알아 두면 좋아요</h2>
       <ul class="notes">
-        <li>오후 5시 이후에 참가를 바꾸면 자동으로 다시 짜이지 않아요. 운영자에게 알려 주세요.</li>
+        <li>참가 신청은 ‘참가 신청’ 탭에서 해요. 금요일 낮 12시 마감 뒤에 바꾸려면 운영자에게 알려 주세요.</li>
         <li>사정에 따라 운영자가 만들어진 대진표를 직접 고칠 수 있어요.</li>
         <li>대진표에서 위아래로 놓인 두 팀이 맞붙어요.</li>
       </ul>
     </section>
   </div>
 </main>
-<script src="config.js?v=20261208-5"></script>
-<script src="bracket.js?v=20261208-5"></script>
-<script src="app.js?v=20261208-5"></script>
+<script src="config.js?v=20261209-1"></script>
+<script src="bracket.js?v=20261209-1"></script>
+<script src="app.js?v=20261209-1"></script>
 </body>
 </html>

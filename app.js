@@ -9,6 +9,9 @@
   let current = null;   // 지금 보고 있는 날짜의 대진표
   let friday = '';      // 이번 주 금요일 (YYYY-MM-DD)
   let me = params.get('me') || load();
+  const joinUrl = cfg.JOIN_API_URL || '';
+  let join = null;      // 참가 현황 {members, dates:[{date, closed, names}], closeHour}
+  let joinBusy = false;
 
   function load() { try { return localStorage.getItem(STORE_KEY) || ''; } catch (e) { return ''; } }
   function save(v) { try { localStorage.setItem(STORE_KEY, v); } catch (e) { /* 저장 불가 환경 */ } }
@@ -142,7 +145,9 @@
       const keep = current && current.date;
       list = await fetchAll();
       // 어느 날짜에도 없는 이름(예전에 고른 예시 이름 등)은 기억에서 지운다
-      if (me && !list.some((b) => b.players.includes(me))) { me = ''; save(''); }
+      // (참가 신청을 쓰는 경우에는 회원 명단까지 보고 판단한다 → forgetUnknown)
+      if (!joinUrl && me && !list.some((b) => b.players.includes(me))) { me = ''; save(''); }
+      forgetUnknown();
       const thisWeek = list.find((b) => b.date === friday);
       current = list.find((b) => b.date === (keep || params.get('d'))) || thisWeek || list[0] || null;
       $('content').hidden = !current;
@@ -155,16 +160,135 @@
     }
   }
 
+  // ───────── 참가 신청 ─────────
+  const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  const hourText = (h) => (h === 12 ? '낮 12시' : h < 12 ? `오전 ${h}시` : `오후 ${h - 12}시`);
+
+  // 대진표에도 회원 명단에도 없는 이름(예전에 고른 예시 이름 등)은 기억에서 지운다
+  function forgetUnknown() {
+    if (!me || !join) return;
+    const known = join.members.includes(me) || list.some((b) => b.players.includes(me));
+    if (!known) { me = ''; save(''); if (current) render(); }
+  }
+
+  function joinMsg(text) {
+    $('join-msg').hidden = !text;
+    $('join-msg').textContent = text || '';
+  }
+
+  async function joinCall(body) {
+    const res = await fetch(joinUrl, body
+      ? { method: 'POST', body: JSON.stringify(body) }   // 본문을 글자로 보내야 구글 쪽에서 막히지 않는다
+      : { cache: 'no-store' });
+    if (!res.ok) throw new Error('참가 현황을 불러오지 못했어요 (' + res.status + ')');
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '요청을 처리하지 못했어요.');
+    return data;
+  }
+
+  async function loadJoin() {
+    if (!joinUrl) return;
+    try {
+      join = await joinCall();
+      joinMsg('');
+      forgetUnknown();
+    } catch (e) {
+      joinMsg(e.message + ' 잠시 후 새로고침해 주세요.');
+    }
+    renderJoin();
+  }
+
+  async function toggleJoin(date, attend) {
+    if (joinBusy) return;
+    if (!me || !join.members.includes(me)) {
+      joinMsg('먼저 위에서 내 이름을 골라 주세요.');
+      $('join-names').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    joinBusy = true;
+    renderJoin();
+    try {
+      join = await joinCall({ name: me, date, attend });
+      joinMsg('');
+    } catch (e) {
+      joinMsg(e.message);
+      try { join = await joinCall(); } catch (e2) { /* 현황은 그대로 둔다 */ }
+    }
+    joinBusy = false;
+    renderJoin();
+  }
+
+  function renderJoin() {
+    if (!join) return;
+    $('join-rule').textContent = `금요일 ${hourText(join.closeHour)}에 마감돼요. 그 전까지는 언제든 바꿀 수 있어요.`;
+    $('join-hint').textContent = me && join.members.includes(me)
+      ? `${me}님으로 신청해요. 다른 이름을 누르면 바뀌어요.`
+      : '이름을 고른 뒤 아래에서 참가할 날짜를 눌러 주세요.';
+
+    const box = $('join-names');
+    box.innerHTML = '';
+    for (const p of join.members.slice().sort((a, b) => a.localeCompare(b, 'ko'))) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.setAttribute('aria-pressed', String(p === me));
+      b.textContent = p;
+      b.addEventListener('click', () => {
+        me = p === me ? '' : p;
+        save(me);
+        joinMsg('');
+        renderJoin();
+        if (current) render();
+      });
+      box.appendChild(b);
+    }
+
+    const wrap = $('join-dates');
+    wrap.innerHTML = '';
+    if (!join.dates.length) {
+      wrap.innerHTML = '<p class="muted small">지금 신청을 받는 날짜가 없어요.</p>';
+      return;
+    }
+    for (const d of join.dates) {
+      const [y, m, dd] = d.date.split('-').map(Number);
+      const day = DAYS[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
+      const mine = !!me && d.names.includes(me);
+      const item = document.createElement('div');
+      item.className = 'join-item' + (mine ? ' is-in' : '') + (d.closed ? ' is-closed' : '');
+      item.innerHTML = `
+        <div class="join-head">
+          <div>
+            <div class="join-date">${m}월 ${dd}일 (${day})${d.date === friday ? '<span class="tag tag-accent">이번 주</span>' : ''}</div>
+            <p class="muted small">참가 ${d.names.length}명 · ${d.closed ? '마감됐어요' : `${hourText(join.closeHour)} 마감`}</p>
+          </div>
+          <button type="button" class="join-btn" aria-pressed="${mine}"${d.closed || joinBusy ? ' disabled' : ''}>
+            ${d.closed ? (mine ? '참가 확정' : '마감') : mine ? '참가 중 ✓' : '참가'}
+          </button>
+        </div>
+        ${d.names.length ? `<div class="team join-names">${names(d.names)}</div>` : ''}
+        ${mine && !d.closed ? '<p class="join-note">다시 누르면 참가가 취소돼요.</p>' : ''}`;
+      item.querySelector('.join-btn').addEventListener('click', () => toggleJoin(d.date, !mine));
+      wrap.appendChild(item);
+    }
+  }
+
+  const TABS = ['bracket', 'join', 'rules'];
   function showTab(name) {
-    for (const t of ['bracket', 'rules']) {
+    for (const t of TABS) {
       $('tab-' + t).setAttribute('aria-selected', String(t === name));
       $('view-' + t).hidden = t !== name;
     }
+  }
+  if (joinUrl) {
+    $('tab-join').hidden = false;
+    $('tab-join').addEventListener('click', () => { history.replaceState(null, '', '#join'); showTab('join'); });
+    if (location.hash === '#join') showTab('join');
+    loadJoin();
   }
   $('tab-bracket').addEventListener('click', () => { history.replaceState(null, '', location.pathname + location.search); showTab('bracket'); });
   $('tab-rules').addEventListener('click', () => { history.replaceState(null, '', '#rules'); showTab('rules'); });
   if (location.hash === '#rules') showTab('rules');
 
-  $('reload').addEventListener('click', start);
+  $('reload').addEventListener('click', () => { start(); loadJoin(); });
   start();
 })();
