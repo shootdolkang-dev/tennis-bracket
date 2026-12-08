@@ -60,7 +60,9 @@
       b.type = 'button';
       b.className = 'chip';
       b.setAttribute('aria-pressed', String(p === me));
-      b.textContent = p;
+      const n = current.games[p] || 0;
+      b.innerHTML = `${esc(p)}<span class="chip-n">${n}</span>`;
+      b.setAttribute('aria-label', `${p}, ${n}게임`);
       b.addEventListener('click', () => {
         me = p === me ? '' : p;
         save(me);
@@ -75,11 +77,11 @@
     const sec = $('mine');
     if (!me || !current.players.includes(me)) {
       sec.hidden = true;
-      $('pick-hint').textContent = '내 이름을 골라서 대진을 확인할 수 있어요.';
+      $('pick-hint').textContent = '내 이름을 골라서 대진을 확인할 수 있어요. 숫자는 게임 수예요.';
       return;
     }
     sec.hidden = false;
-    $('pick-hint').textContent = '다시 누르면 선택이 풀려요.';
+    $('pick-hint').textContent = '다시 누르면 선택이 풀려요. 숫자는 게임 수예요.';
     $('mine-title').textContent = `${me}님 일정`;
     $('mine-summary').textContent = `게임 ${current.games[me] || 0} · 대기 ${current.waits[me] || 0}`;
     $('mine-list').innerHTML = Bracket.scheduleFor(current, me).map((s) => {
@@ -114,24 +116,12 @@
       </section>`).join('');
   }
 
-  function renderCounts() {
-    const g = current.players.map((p) => current.games[p] || 0);
-    const lo = Math.min(...g), hi = Math.max(...g);
-    $('counts-note').textContent = lo === hi ? `모두 ${hi}게임씩 뛰어요.` : `${lo}~${hi}게임으로 고르게 나눴어요.`;
-    $('counts').innerHTML = current.players.map((p) => `
-      <div class="count${p === me ? ' mine' : ''}">
-        <span class="name">${esc(p)}</span>
-        <span class="n">${current.games[p] || 0}<small>게임</small></span>
-      </div>`).join('');
-  }
-
   function render() {
     renderDates();
     renderSummary();
     renderNames();
     renderMine();
     renderAll();
-    renderCounts();
   }
 
   function notice(text) {

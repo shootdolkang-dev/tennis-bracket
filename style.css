@@ -172,6 +172,12 @@ main { max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200) var(--
   border-radius: var(--blue-radius-rounded); padding: var(--blue-spacing-75) var(--blue-spacing-150);
   min-height: 40px; font-size: var(--blue-font-size-300); font-weight: var(--blue-font-weight-medium);
 }
+.chip-n {
+  display: inline-block; min-width: 20px; margin-left: var(--blue-spacing-75); padding: 0 var(--blue-spacing-50);
+  border-radius: var(--blue-radius-rounded); background: var(--blue-color-fill-accent-secondary); color: var(--blue-color-fg-accent-strong);
+  font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-bold); text-align: center;
+}
+.chip[aria-pressed="true"] .chip-n { background: var(--blue-color-bg-primary); color: var(--blue-color-fg-accent); }
 .chip:hover { background: var(--blue-color-fill-secondary); }
 .chip[aria-pressed="true"] { background: var(--blue-color-fill-accent-primary); border-color: var(--blue-color-fill-accent-primary); color: var(--blue-color-fg-inverse); font-weight: var(--blue-font-weight-bold); }
 
@@ -200,18 +206,6 @@ main { max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200) var(--
 .mine-body dt { font-size: var(--blue-font-size-200); color: var(--blue-color-fg-secondary); }
 .mine-body dd { display: flex; flex-wrap: wrap; gap: var(--blue-spacing-50) var(--blue-spacing-100); }
 .mine-body .name.me { background: none; color: inherit; padding: 0; }
-
-/* 인당 게임 수 */
-.counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--blue-spacing-100); margin-top: var(--blue-spacing-150); }
-.count {
-  display: flex; align-items: baseline; justify-content: space-between; gap: var(--blue-spacing-100);
-  background: var(--blue-color-fill-secondary); border-radius: var(--blue-radius-medium);
-  padding: var(--blue-spacing-100) var(--blue-spacing-150); font-size: var(--blue-font-size-300);
-}
-.count .n { flex: none; font-weight: var(--blue-font-weight-bold); font-size: var(--blue-font-size-400); }
-.count .n small { font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-regular); color: var(--blue-color-fg-secondary); margin-left: var(--blue-spacing-25); }
-.count.mine { background: var(--blue-color-fill-accent-primary); color: var(--blue-color-fg-inverse); }
-.count.mine .n small { color: var(--blue-color-fg-inverse); }
 
 /* 전체 대진표 */
 .rounds { display: grid; gap: var(--blue-spacing-250); margin-top: var(--blue-spacing-200); }
