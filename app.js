@@ -111,12 +111,24 @@
       </section>`).join('');
   }
 
+  function renderCounts() {
+    const g = current.players.map((p) => current.games[p] || 0);
+    const lo = Math.min(...g), hi = Math.max(...g);
+    $('counts-note').textContent = lo === hi ? `모두 ${hi}게임씩 뛰어요.` : `${lo}~${hi}게임으로 고르게 나눴어요.`;
+    $('counts').innerHTML = current.players.map((p) => `
+      <div class="count${p === me ? ' mine' : ''}">
+        <span class="name">${esc(p)}</span>
+        <span class="n">${current.games[p] || 0}<small>게임</small></span>
+      </div>`).join('');
+  }
+
   function render() {
     renderDates();
     renderSummary();
     renderNames();
     renderMine();
     renderAll();
+    renderCounts();
   }
 
   function notice(text) {

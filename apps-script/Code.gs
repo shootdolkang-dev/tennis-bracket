@@ -367,7 +367,8 @@ function courtsByRound(courts, rounds) {
  *  1. 인당 게임 수를 고르게 — 게임 수가 적은 사람부터 코트에 넣는다(차이 1 이내).
  *  2. 대회팀은 teamGames 게임까지 같은 편으로.
  *  3. 남복은 남복끼리, 여복은 여복끼리. 안 되면 혼복 대 혼복.
- *  4. 같은 파트너·같은 상대가 되풀이되지 않게.
+ *  4. 같은 파트너·같은 상대가 되풀이되지 않게. 여러 번 만날수록 감점이 커져서, 같은 상대를 계속 만나느니
+ *     남복·여복을 한 번 양보하고 섞는다.
  *  5. 두 팀 실력 합이 비슷하게, 한 코트 안 실력 차가 크지 않게.
  */
 function generateBracket(players, courts, rounds, rng, teamGames) {
@@ -399,10 +400,11 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
 
   const pairCost = (a, b) => {
     const k = partner[key(a, b)] || 0;
-    if (!mates(a, b)) return 12 * k;
+    if (!mates(a, b)) return 30 * k * k; // 같은 파트너: 한 번만 되풀이돼도 크게 감점
     return k < quota(a, b) ? -200 : 12 * k + 15; // 목표를 채우기 전엔 강하게 묶고, 채운 뒤엔 다른 사람과 섞는다
   };
-  const oppCost = (a, b) => 3 * (opponent[key(a, b)] || 0) + (mates(a, b) ? 6 : 0);
+  // 같은 상대: 두 번까지는 가볍게, 세 번째부터 급격히
+  const oppCost = (a, b) => { const k = opponent[key(a, b)] || 0; return 2 * k * k * k + (mates(a, b) ? 6 : 0); };
   const courtCost = (a, b, x, y) => {
     let c = pairCost(a, b) + pairCost(x, y) + oppCost(a, x) + oppCost(a, y) + oppCost(b, x) + oppCost(b, y);
     const w1 = woman[a] + woman[b], w2 = woman[x] + woman[y], w = w1 + w2;
