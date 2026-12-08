@@ -12,6 +12,7 @@
  *              시작년월 2023-03, 2023.3, 2023 처럼 → 구력 계산
  *              실력     초급/중급/상급 또는 1~5 숫자. 비어 있으면 구력으로 대신함
  *              대회팀   같이 대회 나가는 두 사람에게 같은 글자(A, B …). "해당 없음"은 없는 것으로 봄
+ *              대회팀 게임수  그 팀이 같은 편으로 뛸 게임 수. "전체"(매 게임) 또는 숫자. 비어 있으면 전체
  *            "참여인원" 줄: 새 날짜 열을 만들 때 체크 수를 세는 수식을 넣는다.
  *            게스트: 회원 아래 줄에 이름·성별·실력을 적고 그 날짜에 체크하면 회원과 똑같이 대진에 들어간다.
  * 대진표 탭: 날짜별 덩어리를 최신이 위로 오게 쌓는다. 사이트가 이 탭을 읽는다.
@@ -21,8 +22,10 @@ const CONFIG = {
   BRACKET_SHEET: '대진표',            // 대진표 탭 이름 (없으면 만든다)
   MIN_COURTS: 2,                      // 코트수 칸이 비었을 때: 최소 코트 수
   MAX_COURTS: 3,                      //                       최대 코트 수 (4명당 1면, 12명부터 3면)
-  ROUNDS: 4,                          // 라운드 수
-  TEAM_GAMES: 2,                      // 대회팀이 하루에 같은 편으로 뛰는 게임 수(목표)
+  ROUNDS: 7,                          // 라운드 수 (8시~11시)
+  EARLY_COURTS: 2,                    // 3면인 날: 8시부터 쓸 수 있는 코트 수
+  LATE_FROM_ROUND: 3,                 // 3면인 날: 나머지 코트(9시부터)는 이 라운드부터 배정
+  TEAM_GAMES: Infinity,               // "대회팀 게임수" 칸이 비었을 때: Infinity = 전체(매 게임 같은 편). 숫자로 바꾸면 그 게임 수까지
   HOUR: 17,                           // 매주 금요일 자동 생성 시각
   TZ: 'Asia/Seoul',
 };
@@ -135,6 +138,7 @@ function readRoster_() {
     isMember: (r, i) => i > head && label(r) !== '' && !isCourtRow(r) && !isCountRow(r),
     nameCol: nameCol, genderCol: find('성별'), startCol: find('시작년월', '구력'),
     skillCol: find('실력', '레벨'), teamCol: find('대회팀', '대회파트너'),
+    teamGamesCol: find('대회팀게임수', '같은편게임수', '팀게임수'),
   };
 }
 
@@ -179,6 +183,14 @@ function dateColumn_(roster, date) {
 }
 
 /** 대회팀 칸 → 팀 이름. "해당 없음", "없음", "-", "x" 는 팀 없음. */
+/** 대회팀 게임수 칸 → 숫자. "전체", "매 게임", "모두" 는 제한 없음(Infinity). 비었거나 못 읽으면 null(기본값 사용). */
+function teamGamesOf_(v) {
+  const t = String(v).replace(/\s+/g, '');
+  if (/^(전체|전부|모두|매게임|매번|항상|all)$/i.test(t)) return Infinity;
+  const m = t.match(/^(\d+)(게임|회|번)?$/);
+  return m ? Number(m[1]) : null;
+}
+
 function teamOf_(v) {
   const t = String(v).trim();
   return /^(해당\s*없음|없음|무|x|-|–)?$/i.test(t) ? '' : t;
@@ -204,7 +216,7 @@ function addColumnFor_(date) {
   ensureCourtRow_();
   const roster = readRoster_();
   if (dateColumn_(roster, date) >= 0) return false;
-  const after = Math.max(roster.nameCol, roster.genderCol, roster.startCol, roster.skillCol, roster.teamCol) + 1; // 1부터 세는 열 번호
+  const after = Math.max(roster.nameCol, roster.genderCol, roster.startCol, roster.skillCol, roster.teamCol, roster.teamGamesCol) + 1; // 1부터 세는 열 번호
   const sheet = roster.sheet;
   sheet.insertColumnAfter(after);
   const col = after + 1;
@@ -290,13 +302,15 @@ function build_(date) {
         gender: String(at(r, roster.genderCol)).trim(),
         level: levelOf_(at(r, roster.skillCol), at(r, roster.startCol), now),
         team: teamOf_(at(r, roster.teamCol)),
+        teamGames: teamGamesOf_(at(r, roster.teamGamesCol)),
       });
     }
   });
   if (players.length < 4) return label_(date) + ' 참가 체크가 ' + players.length + '명이라 대진표를 만들지 않았어요(4명부터).';
 
   const courts = courtCount(players.length, roster.values[roster.courtRow][col]);
-  const rounds = generateBracket(players, courts, CONFIG.ROUNDS, Math.random, CONFIG.TEAM_GAMES);
+  const plan = courtsByRound(courts, CONFIG.ROUNDS);
+  const rounds = generateBracket(players, plan, CONFIG.ROUNDS, Math.random, CONFIG.TEAM_GAMES);
   const rows = toRows(title_(date), rounds, courts);
 
   const sheet = bracketSheet_();
@@ -305,7 +319,8 @@ function build_(date) {
   sheet.getRange(top, 1, rows.length, rows[0].length).clearFormat().setValues(rows);
   sheet.getRange(top, 1).setFontWeight('bold').setFontSize(12);
   sheet.getRange(top + 2, 1, 1, rows[0].length).setFontWeight('bold').setBackground('#D2E9FC');
-  return title_(date) + '를 만들었어요. 참가 ' + players.length + '명 · 코트 ' + courts + '면 · ' + rounds.length + '라운드';
+  const late = plan[0] < courts ? '(' + (plan[0] + 1) + '코트는 ' + CONFIG.LATE_FROM_ROUND + '라운드부터)' : '';
+  return title_(date) + '를 만들었어요. 참가 ' + players.length + '명 · 코트 ' + courts + '면' + late + ' · ' + rounds.length + '라운드';
 }
 
 // ───────────────────────── 대진 짜기 (시트와 무관한 순수 함수) ─────────────────────────
@@ -334,6 +349,19 @@ function courtCount(people, typed) {
 }
 
 /**
+ * 라운드별로 쓸 수 있는 코트 수. 3면 이상인 날은 일부 코트가 늦게(9시부터) 열려서,
+ * LATE_FROM_ROUND 전 라운드는 EARLY_COURTS 면만 쓴다. 2면 이하인 날은 처음부터 전부 쓴다.
+ */
+function courtsByRound(courts, rounds) {
+  const plan = [];
+  for (let r = 1; r <= rounds; r++) {
+    plan.push(courts > CONFIG.EARLY_COURTS && r < CONFIG.LATE_FROM_ROUND ? CONFIG.EARLY_COURTS : courts);
+  }
+  return plan;
+}
+
+/**
+ * courts: 코트 수, 또는 라운드별 코트 수 배열(courtsByRound).
  * players: [{name, gender, level(1~5), team}] → [{matches: [{court, teams: [[a,b],[c,d]]}], waiting: [name]}]
  * 우선순위(위가 먼저):
  *  1. 인당 게임 수를 고르게 — 게임 수가 적은 사람부터 코트에 넣는다(차이 1 이내).
@@ -344,7 +372,7 @@ function courtCount(people, typed) {
  */
 function generateBracket(players, courts, rounds, rng, teamGames) {
   const rand = rng || Math.random;
-  const quota = teamGames == null ? 2 : teamGames;
+  const fallback = teamGames == null ? Infinity : teamGames;
   const shuffle = (arr) => {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
@@ -352,19 +380,27 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
   };
   const key = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
   const names = players.map((p) => p.name);
-  const games = {}, partner = {}, opponent = {}, woman = {}, level = {}, team = {};
+  const games = {}, partner = {}, opponent = {}, woman = {}, level = {}, team = {}, want = {};
   players.forEach((p) => {
     games[p.name] = 0;
     woman[p.name] = /^(여|f|w)/i.test(p.gender || '') ? 1 : 0;
     level[p.name] = p.level >= 1 ? Number(p.level) : 3;
     team[p.name] = p.team || '';
+    want[p.name] = p.teamGames == null ? null : p.teamGames;
   });
   const mates = (a, b) => team[a] !== '' && team[a] === team[b];
-  const n = names.length, seats = courts * 4;
+  // 두 사람 중 한 쪽에만 적혀 있어도 그 값을 쓴다. 둘 다 적혀 있으면 큰 값.
+  const quota = (a, b) => (want[a] == null && want[b] == null ? fallback : Math.max(want[a] == null ? 0 : want[a], want[b] == null ? 0 : want[b]));
+  const n = names.length;
+  const pairs = [];
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (mates(names[i], names[j])) pairs.push([names[i], names[j]]);
+  const plan = Array.isArray(courts) ? courts : new Array(rounds).fill(courts);
+  let seats = 0; // 이번 라운드에 코트에 들어가는 인원
 
   const pairCost = (a, b) => {
     const k = partner[key(a, b)] || 0;
-    return mates(a, b) && k < quota ? -40 : 12 * k;
+    if (!mates(a, b)) return 12 * k;
+    return k < quota(a, b) ? -200 : 12 * k + 15; // 목표를 채우기 전엔 강하게 묶고, 채운 뒤엔 다른 사람과 섞는다
   };
   const oppCost = (a, b) => 3 * (opponent[key(a, b)] || 0) + (mates(a, b) ? 6 : 0);
   const courtCost = (a, b, x, y) => {
@@ -381,11 +417,21 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
     let c = 0;
     for (let k = 0; k < seats; k += 4) c += courtCost(o[k], o[k + 1], o[k + 2], o[k + 3]);
     for (let k = 0; k < seats; k++) c += 1000 * games[o[k]];
+    // 목표를 못 채운 대회팀: 갈라지면(한 명만 뛰거나, 둘 다 뛰는데 다른 편) 큰 감점, 둘이 함께 쉬면 가점.
+    for (let t = 0; t < pairs.length; t++) {
+      const a = pairs[t][0], b = pairs[t][1];
+      if ((partner[key(a, b)] || 0) >= quota(a, b)) continue;
+      const ia = o.indexOf(a), ib = o.indexOf(b);
+      const together = ia < seats && ib < seats && (ia >> 1) === (ib >> 1);
+      if (ia >= seats && ib >= seats) c -= 250;            // 쉴 때도 둘이 같이 쉰다(나중에 한 명만 쉬어 갈라지는 걸 막는다)
+      else if (!together) c += 150;
+    }
     return c;
   };
 
   const out = [];
   for (let r = 0; r < rounds; r++) {
+    seats = Math.min(plan[r], Math.floor(n / 4)) * 4;
     let best = null, bestCost = Infinity;
     for (let t = 0; t < 24; t++) {
       const o = shuffle(names);
@@ -441,4 +487,4 @@ function toRows(title, rounds, courts) {
   return rows;
 }
 
-if (typeof module !== 'undefined') module.exports = { headerDate: headerDate, teamOf_: teamOf_, courtCount: courtCount, generateBracket: generateBracket, toRows: toRows, levelOf_: levelOf_, yearsFrom_: yearsFrom_ };
+if (typeof module !== 'undefined') module.exports = { teamGamesOf_: teamGamesOf_, courtsByRound: courtsByRound, headerDate: headerDate, teamOf_: teamOf_, courtCount: courtCount, generateBracket: generateBracket, toRows: toRows, levelOf_: levelOf_, yearsFrom_: yearsFrom_ };
