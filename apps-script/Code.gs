@@ -466,15 +466,15 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
   return out;
 }
 
-/** 한 경기의 구분. 두 팀의 여자 수로 정한다: 남자 넷=남복, 여자 넷=여복, 두 팀 모두 남녀 한 명씩=혼복, 그 밖=잡복. */
+/** 한 경기의 구분. 두 팀의 여자 수로 정한다: 남자 넷=남복, 여자 넷=여복, 두 팀 모두 남녀 한 명씩=혼복, 그 밖=믹스. */
 function kindOf(w1, w2) {
   if (w1 + w2 === 0) return '남복';
   if (w1 + w2 === 4) return '여복';
   if (w1 === 1 && w2 === 1) return '혼복';
-  return '잡복';
+  return '믹스';
 }
 
-/** 대진표 탭에 쓸 줄들. 코트마다 2열+라벨 열 1(남복·여복·혼복·잡복), 왼쪽 열 두 명이 한 팀·오른쪽 열 두 명이 한 팀. 끝에 빈 줄 2개. */
+/** 대진표 탭에 쓸 줄들. 코트마다 2열+라벨 열 1(남복·여복·혼복·믹스), 왼쪽 열 두 명이 한 팀·오른쪽 열 두 명이 한 팀. 끝에 빈 줄 2개. */
 function toRows(title, rounds, courts) {
   const waitCol = courts * 3;
   const maxWait = rounds.reduce((n, r) => Math.max(n, r.waiting.length), 0);

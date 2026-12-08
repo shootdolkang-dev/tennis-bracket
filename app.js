@@ -16,7 +16,8 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nameHtml = (p) => `<span class="name${p === me ? ' me' : ''}">${esc(p)}</span>`;
   const KIND = { '남복': 'm', '여복': 'w', '혼복': 'x' };
-  const kindTag = (k) => (k ? `<span class="tag kind kind-${KIND[k] || 'etc'}">${esc(k)}</span>` : '');
+  const kindName = (k) => (k === '잡복' ? '믹스' : k); // 예전에 만든 대진표의 옛 라벨
+  const kindTag = (k) => (k ? `<span class="tag kind kind-${KIND[k] || 'etc'}">${esc(kindName(k))}</span>` : '');
   const names = (arr) => arr.map(nameHtml).join('');
 
   async function fetchAll() {
