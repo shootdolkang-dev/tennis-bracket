@@ -327,14 +327,12 @@ function addColumnFor_(date) {
   if (dateColumn_(roster, date) >= 0) return false;
   const after = Math.max(roster.nameCol, roster.genderCol, roster.startCol, roster.skillCol, roster.teamCol, roster.teamGamesCol) + 1; // 정보 열의 끝(1부터 세는 열 번호)
   const sheet = roster.sheet;
-  // 날짜 열은 최신이 왼쪽. 새 날짜보다 이른 첫 날짜 열 앞에 끼워 넣고, 없으면 날짜 열들 맨 오른쪽에 붙인다.
+  // 날짜 열 순서는 시트에 있는 대로 따른다(오래된 날짜가 왼쪽이면 오름차순, 최신이 왼쪽이면 내림차순).
   const p = ymd_(date), key = p[0] * 10000 + p[1] * 100 + p[2];
   const dates = dateColumns_(roster);
-  const older = dates.filter((d) => d.key < key)[0];
-  let col;
-  if (older) { sheet.insertColumnBefore(older.col + 1); col = older.col + 1; }
-  else if (dates.length) { const lastCol = dates[dates.length - 1].col + 1; sheet.insertColumnAfter(lastCol); col = lastCol + 1; }
-  else { sheet.insertColumnAfter(after); col = after + 1; }
+  const col = newDateColumn(dates, key, after);
+  if (col > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns()); // 시트 맨 끝이면 뒤에 붙인다
+  else sheet.insertColumnBefore(col);
   const two = (n) => ('0' + n).slice(-2);
   sheet.getRange(roster.head + 1, col).setNumberFormat('@').setValue(two(p[0] % 100) + '.' + two(p[1]) + '.' + two(p[2])); // 26.12.18
   // 첫 회원 줄부터, 정보 열에 뭔가 적힌 마지막 줄까지 체크박스.
@@ -438,6 +436,18 @@ function build_(date) {
 }
 
 // ───────────────────────── 대진 짜기 (시트와 무관한 순수 함수) ─────────────────────────
+
+/**
+ * 새 날짜 열이 들어갈 자리(1부터 세는 열 번호. 그 자리에 열을 끼워 넣는다).
+ * dates: 지금 있는 날짜 열 [{col(0부터), key}] 왼쪽부터. after: 정보 열의 끝(1부터).
+ * 날짜 열이 2개 이상이고 왼쪽이 더 이른 날짜면 오름차순, 아니면 내림차순(최신이 왼쪽)을 유지한다.
+ */
+function newDateColumn(dates, key, after) {
+  if (!dates.length) return after + 1;
+  const asc = dates.length >= 2 && dates[0].key < dates[dates.length - 1].key;
+  const hit = dates.filter((d) => (asc ? d.key > key : d.key < key))[0]; // 새 날짜가 그 앞에 와야 하는 첫 열
+  return hit ? hit.col + 1 : dates[dates.length - 1].col + 2;
+}
 
 /** 제목 줄의 날짜 글자 → [년(없으면 0), 월, 일]. "26.12.11", "2026-12-11", "12/11", "12월 11일". 날짜가 아니면 null. */
 function headerDate(text) {
@@ -612,4 +622,4 @@ function toRows(title, rounds, courts) {
   return rows;
 }
 
-if (typeof module !== 'undefined') module.exports = { kindOf: kindOf, teamGamesOf_: teamGamesOf_, courtsByRound: courtsByRound, headerDate: headerDate, teamOf_: teamOf_, courtCount: courtCount, generateBracket: generateBracket, toRows: toRows, levelOf_: levelOf_, yearsFrom_: yearsFrom_ };
+if (typeof module !== 'undefined') module.exports = { newDateColumn: newDateColumn, kindOf: kindOf, teamGamesOf_: teamGamesOf_, courtsByRound: courtsByRound, headerDate: headerDate, teamOf_: teamOf_, courtCount: courtCount, generateBracket: generateBracket, toRows: toRows, levelOf_: levelOf_, yearsFrom_: yearsFrom_ };
