@@ -8,6 +8,10 @@
   --blue-color-fill-accent-secondary: #D2E9FC;
   --blue-color-fill-accent-tertiary: #F4F8FE;
   --blue-color-fill-warning-tertiary: #FEF9F3;
+  --blue-color-fill-benefit-secondary: #D9DBFF;
+  --blue-color-fill-success-secondary: #CCF4DD;
+  --blue-color-fg-benefit: #4D1AFF;
+  --blue-color-fg-success-strong: #00844D;
   --blue-color-fg-primary: #181A1C;
   --blue-color-fg-secondary: #646668;
   --blue-color-fg-tertiary: #97999B;
@@ -218,7 +222,16 @@ main { max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200) var(--
   padding: var(--blue-spacing-150); font-size: var(--blue-font-size-300);
 }
 .match.mine { border-color: var(--blue-color-line-accent); background: var(--blue-color-fill-accent-tertiary); }
-.match .court { font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-bold); color: var(--blue-color-fg-accent); margin-bottom: var(--blue-spacing-75); }
+.match .court {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--blue-spacing-75);
+  font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-bold); color: var(--blue-color-fg-accent); margin-bottom: var(--blue-spacing-75);
+}
+.court-line { display: flex; align-items: center; gap: var(--blue-spacing-75); }
+/* 경기 구분 라벨 */
+.kind-m { background: var(--blue-color-fill-accent-secondary); color: var(--blue-color-fg-accent-strong); }
+.kind-w { background: var(--blue-color-fill-benefit-secondary); color: var(--blue-color-fg-benefit); }
+.kind-x { background: var(--blue-color-fill-success-secondary); color: var(--blue-color-fg-success-strong); }
+.kind-etc { background: var(--blue-color-fill-tertiary); color: var(--blue-color-fg-secondary); }
 .vs {
   display: flex; align-items: center; gap: var(--blue-spacing-100); margin: var(--blue-spacing-75) 0;
   font-size: var(--blue-font-size-200); color: var(--blue-color-fg-tertiary);

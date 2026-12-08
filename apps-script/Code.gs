@@ -9,8 +9,8 @@
  *            비워 두면 참가 인원에 맞춰 2~3면으로 자동 결정(12명부터 3면).
  *            함께 읽는 열(제목 줄 이름으로 찾음, 없어도 됨):
  *              성별     여 / 남
- *              시작년월 2023-03, 2023.3, 2023 처럼 → 구력 계산
- *              실력     초급/중급/상급 또는 1~5 숫자. 비어 있으면 구력으로 대신함
+ *              시작년월 2023-03, 2023.3, 2023 처럼 → 구력 계산 (USE_SKILL 이 꺼져 있으면 읽지 않음)
+ *              실력     초급/중급/상급 또는 1~5 숫자. 비어 있으면 구력으로 대신함 (USE_SKILL 이 꺼져 있으면 읽지 않음)
  *              대회팀   같이 대회 나가는 두 사람에게 같은 글자(A, B …). "해당 없음"은 없는 것으로 봄
  *              대회팀 게임수  그 팀이 같은 편으로 뛸 게임 수. "전체"(매 게임) 또는 숫자. 비어 있으면 전체
  *            "참여인원" 줄: 새 날짜 열을 만들 때 체크 수를 세는 수식을 넣는다.
@@ -23,6 +23,7 @@ const CONFIG = {
   MIN_COURTS: 2,                      // 코트수 칸이 비었을 때: 최소 코트 수
   MAX_COURTS: 3,                      //                       최대 코트 수 (4명당 1면, 12명부터 3면)
   ROUNDS: 7,                          // 라운드 수 (8시~11시)
+  USE_SKILL: false,                   // 실력·구력으로 팀 균형 맞추기. 지금은 끔(나중에 true로 바꾸면 실력·시작년월 열을 읽음)
   EARLY_COURTS: 2,                    // 3면인 날: 8시부터 쓸 수 있는 코트 수
   LATE_FROM_ROUND: 3,                 // 3면인 날: 나머지 코트(9시부터)는 이 라운드부터 배정
   TEAM_GAMES: Infinity,               // "대회팀 게임수" 칸이 비었을 때: Infinity = 전체(매 게임 같은 편). 숫자로 바꾸면 그 게임 수까지
@@ -300,7 +301,7 @@ function build_(date) {
       players.push({
         name: used[base] > 1 ? base + used[base] : base,
         gender: String(at(r, roster.genderCol)).trim(),
-        level: levelOf_(at(r, roster.skillCol), at(r, roster.startCol), now),
+        level: CONFIG.USE_SKILL ? levelOf_(at(r, roster.skillCol), at(r, roster.startCol), now) : 3,
         team: teamOf_(at(r, roster.teamCol)),
         teamGames: teamGamesOf_(at(r, roster.teamGamesCol)),
       });
@@ -369,7 +370,7 @@ function courtsByRound(courts, rounds) {
  *  3. 남복은 남복끼리, 여복은 여복끼리. 안 되면 혼복 대 혼복.
  *  4. 같은 파트너·같은 상대가 되풀이되지 않게. 여러 번 만날수록 감점이 커져서, 같은 상대를 계속 만나느니
  *     남복·여복을 한 번 양보하고 섞는다.
- *  5. 두 팀 실력 합이 비슷하게, 한 코트 안 실력 차가 크지 않게.
+ *  5. 두 팀 실력 합이 비슷하게, 한 코트 안 실력 차가 크지 않게. (CONFIG.USE_SKILL 이 켜져 있을 때만. 꺼져 있으면 모두 같은 실력으로 봄)
  */
 function generateBracket(players, courts, rounds, rng, teamGames) {
   const rand = rng || Math.random;
@@ -458,14 +459,22 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
       partner[key(x, y)] = (partner[key(x, y)] || 0) + 1;
       [[a, x], [a, y], [b, x], [b, y]].forEach((q) => { opponent[key(q[0], q[1])] = (opponent[key(q[0], q[1])] || 0) + 1; });
       [a, b, x, y].forEach((p) => { games[p]++; });
-      matches.push({ court: k / 4 + 1, teams: [[a, b], [x, y]] });
+      matches.push({ court: k / 4 + 1, teams: [[a, b], [x, y]], kind: kindOf(woman[a] + woman[b], woman[x] + woman[y]) });
     }
     out.push({ matches: matches, waiting: best.slice(seats) });
   }
   return out;
 }
 
-/** 대진표 탭에 쓸 줄들. 코트마다 2열+빈 열 1, 왼쪽 열 두 명이 한 팀·오른쪽 열 두 명이 한 팀. 끝에 빈 줄 2개. */
+/** 한 경기의 구분. 두 팀의 여자 수로 정한다: 남자 넷=남복, 여자 넷=여복, 두 팀 모두 남녀 한 명씩=혼복, 그 밖=잡복. */
+function kindOf(w1, w2) {
+  if (w1 + w2 === 0) return '남복';
+  if (w1 + w2 === 4) return '여복';
+  if (w1 === 1 && w2 === 1) return '혼복';
+  return '잡복';
+}
+
+/** 대진표 탭에 쓸 줄들. 코트마다 2열+라벨 열 1(남복·여복·혼복·잡복), 왼쪽 열 두 명이 한 팀·오른쪽 열 두 명이 한 팀. 끝에 빈 줄 2개. */
 function toRows(title, rounds, courts) {
   const waitCol = courts * 3;
   const maxWait = rounds.reduce((n, r) => Math.max(n, r.waiting.length), 0);
@@ -481,6 +490,7 @@ function toRows(title, rounds, courts) {
       const c = (m.court - 1) * 3;
       top[c] = m.teams[0][0]; bottom[c] = m.teams[0][1];
       top[c + 1] = m.teams[1][0]; bottom[c + 1] = m.teams[1][1];
+      top[c + 2] = m.kind || ''; // 코트 칸 오른쪽 빈 열에 남복·여복·혼복 라벨
     });
     r.waiting.forEach((n, i) => { top[waitCol + i] = n; });
     rows.push(top, bottom, blank());
@@ -489,4 +499,4 @@ function toRows(title, rounds, courts) {
   return rows;
 }
 
-if (typeof module !== 'undefined') module.exports = { teamGamesOf_: teamGamesOf_, courtsByRound: courtsByRound, headerDate: headerDate, teamOf_: teamOf_, courtCount: courtCount, generateBracket: generateBracket, toRows: toRows, levelOf_: levelOf_, yearsFrom_: yearsFrom_ };
+if (typeof module !== 'undefined') module.exports = { kindOf: kindOf, teamGamesOf_: teamGamesOf_, courtsByRound: courtsByRound, headerDate: headerDate, teamOf_: teamOf_, courtCount: courtCount, generateBracket: generateBracket, toRows: toRows, levelOf_: levelOf_, yearsFrom_: yearsFrom_ };

@@ -1,6 +1,6 @@
 // 대진표 탭(CSV)을 읽어 날짜별 대진표로 바꾼다.
 // 탭 양식: 날짜마다 한 덩어리. "2026년 12월 11일 대진표" 제목 줄 → "1코트 2코트 … 대기자" 줄 → 라운드마다 2줄.
-// 코트 칸은 2열 x 2줄. 왼쪽 열 두 명이 한 팀, 오른쪽 열 두 명이 한 팀.
+// 코트 칸은 2열 x 2줄. 왼쪽 열 두 명이 한 팀, 오른쪽 열 두 명이 한 팀. 그 오른쪽 칸(첫 줄)에 남복·여복·혼복 라벨.
 (function (root) {
   function parseCSV(text) {
     const rows = [];
@@ -82,7 +82,10 @@
       for (const { court, col } of courts) {
         const tl = cell(i, col), tr = cell(i, col + 1), bl = cell(i + 1, col), br = cell(i + 1, col + 1);
         if (tl || tr || bl || br) {
-          matches.push({ court, teams: [[tl, bl].filter(Boolean), [tr, br].filter(Boolean)] });
+          // 코트 칸 바로 오른쪽 칸에 짧은 글자가 있으면 경기 구분 라벨(남복·여복·혼복 등)
+          const free = !courts.some((c) => c.col === col + 2) && col + 2 !== waitCol;
+          const kind = free ? cell(i, col + 2) : '';
+          matches.push({ court, teams: [[tl, bl].filter(Boolean), [tr, br].filter(Boolean)], kind: kind.length <= 4 ? kind : '' });
         }
       }
       const waiting = [...waitingIn(i), ...waitingIn(i + 1)];
@@ -140,7 +143,7 @@
         const idx = m.teams.findIndex((t) => t.includes(name));
         if (idx >= 0) {
           return {
-            round: r.no, type: 'play', court: m.court,
+            round: r.no, type: 'play', court: m.court, kind: m.kind || '',
             partner: m.teams[idx].filter((p) => p !== name),
             opponents: m.teams[1 - idx],
           };

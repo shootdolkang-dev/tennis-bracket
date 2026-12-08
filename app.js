@@ -15,6 +15,8 @@
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nameHtml = (p) => `<span class="name${p === me ? ' me' : ''}">${esc(p)}</span>`;
+  const KIND = { '남복': 'm', '여복': 'w', '혼복': 'x' };
+  const kindTag = (k) => (k ? `<span class="tag kind kind-${KIND[k] || 'etc'}">${esc(k)}</span>` : '');
   const names = (arr) => arr.map(nameHtml).join('');
 
   async function fetchAll() {
@@ -83,7 +85,7 @@
       const head = `<div class="round-no">${s.round}R</div>`;
       if (s.type === 'play') {
         return `<li>${head}<div class="mine-body">
-          <span class="tag tag-accent">${s.court}코트</span>
+          <div class="court-line"><span class="tag tag-accent">${s.court}코트</span>${kindTag(s.kind)}</div>
           <dl>
             <div><dt>파트너</dt><dd>${s.partner.length ? names(s.partner) : '—'}</dd></div>
             <div><dt>상대</dt><dd>${names(s.opponents)}</dd></div>
@@ -101,7 +103,7 @@
         <h3>${r.no}라운드</h3>
         <div class="matches">${r.matches.map((m) => `
           <div class="match${m.teams.some((t) => t.includes(me)) ? ' mine' : ''}">
-            <div class="court">${m.court}코트</div>
+            <div class="court"><span>${m.court}코트</span>${kindTag(m.kind)}</div>
             <div class="team">${names(m.teams[0])}</div>
             <div class="vs"><span>vs</span></div>
             <div class="team">${names(m.teams[1])}</div>
