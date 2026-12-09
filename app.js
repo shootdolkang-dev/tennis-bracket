@@ -258,8 +258,9 @@
       item.innerHTML = `
         <div class="join-head">
           <div>
-            <div class="join-date">${m}월 ${dd}일 (${day})${d.date === friday ? '<span class="tag tag-accent">이번 주</span>' : ''}</div>
-            <p class="muted small">참가 ${d.names.length}명 · ${d.closed ? '마감됐어요' : `${hourText(join.closeHour)} 마감`}</p>
+            <p class="join-count"><b>${d.names.length}</b>명 참가 중</p>
+            <div class="join-date">${d.date === friday ? '<span class="tag tag-accent">이번 주</span>' : ''}${m}월 ${dd}일 (${day})</div>
+            <p class="muted small">${d.closed ? '마감됐어요' : `${hourText(join.closeHour)} 마감`}</p>
           </div>
           <button type="button" class="join-btn" aria-pressed="${mine}"${d.closed || joinBusy ? ' disabled' : ''}>
             ${d.closed ? (mine ? '참가 확정' : '마감') : mine ? '참가 중 ✓' : '참가'}
