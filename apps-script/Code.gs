@@ -158,7 +158,7 @@ function joinState_() {
   const members = [];
   roster.values.forEach((r, i) => {
     const name = String(r[roster.nameCol]).trim();
-    if (roster.isMember(r, i) && members.indexOf(name) < 0) members.push(name);
+    if (roster.isMember(r, i) && !roster.isGuest(r) && members.indexOf(name) < 0) members.push(name);
   });
   const dates = dateColumns_(roster)
     .filter((d) => d.key >= today)
@@ -189,7 +189,7 @@ function setAttend_(name, date, attend) {
   const col = dateColumns_(roster).filter((d) => d.key === key)[0];
   if (!col) throw new Error('그 날짜는 아직 참가 신청을 받지 않아요.');
   if (nowKey_() >= key * 100 + CONFIG.CLOSE_HOUR) throw new Error('참가 신청이 마감됐어요. 운영자에게 알려 주세요.');
-  const row = roster.values.findIndex((r, i) => roster.isMember(r, i) && String(r[roster.nameCol]).trim() === name);
+  const row = roster.values.findIndex((r, i) => roster.isMember(r, i) && !roster.isGuest(r) && String(r[roster.nameCol]).trim() === name);
   if (!name || row < 0) throw new Error('명단에 없는 이름이에요.');
   roster.sheet.getRange(row + 1, col.col + 1).setValue(attend);
   SpreadsheetApp.flush();
@@ -230,6 +230,8 @@ function readRoster_() {
     countRow: values.findIndex((r, i) => i > head && isCountRow(r)), // 없으면 -1
     // 이름이 있는 줄은 회원이든 게스트든 모두 참가 대상. 코트수·참여인원 줄만 뺀다.
     isMember: (r, i) => i > head && label(r) !== '' && !isCourtRow(r) && !isCountRow(r),
+    // 게스트 줄: 이름 왼쪽 칸(No.)이 "게스트"로 시작. 대진에는 들어가지만 참가 신청의 이름 목록에는 안 나온다.
+    isGuest: (r) => r.slice(0, nameCol).some((c) => /^게스트/.test(String(c).trim())),
     nameCol: nameCol, genderCol: find('성별'), startCol: find('시작년월', '구력'),
     skillCol: find('실력', '레벨'), teamCol: find('대회팀', '대회파트너'),
     teamGamesCol: find('대회팀게임수', '같은편게임수', '팀게임수'),
