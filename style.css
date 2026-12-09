@@ -111,7 +111,7 @@ main { max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200) var(--
 .join-item.is-closed { background: var(--blue-color-fill-secondary); }
 .join-head { display: flex; align-items: center; justify-content: space-between; gap: var(--blue-spacing-150); }
 .join-date { display: flex; align-items: center; gap: var(--blue-spacing-75); font-weight: var(--blue-font-weight-bold); }
-.join-count { font-size: var(--blue-font-size-300); color: var(--blue-color-fg-secondary); line-height: 1.2; margin-bottom: var(--blue-spacing-50, 4px); }
+.join-count { font-size: var(--blue-font-size-300); color: var(--blue-color-fg-secondary); line-height: 1.2; margin-top: var(--blue-spacing-50); }
 .join-count b { font-size: var(--blue-font-size-700); color: var(--blue-color-fg-accent); margin-right: 2px; }
 .join-btn {
   flex: none; min-width: 88px; min-height: 44px; padding: 0 var(--blue-spacing-200);
