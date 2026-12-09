@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 220" role="img" aria-label="Barbie Tennis">
+<g fill="none" stroke="#35B8EC" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+<path d="M22 110Q140 14 258 110Q140 206 22 110Z"/>
+<path d="M140.0 180.0L140.0 204.0M140.0 40.0L140.0 16.0M175.4 176.6L186.7 197.8M175.4 43.4L186.7 22.2M104.6 176.6L93.3 197.8M104.6 43.4L93.3 22.2M216.8 165.8L236.2 179.9M216.8 54.2L236.2 40.1M63.2 165.8L43.8 179.9M63.2 54.2L43.8 40.1"/>
+</g>
+<circle cx="140" cy="110" r="50" fill="#35B8EC"/>
+<path d="M93 80H151a14 14 0 0 1 0 28H93M138 80V157M138 108H154a16 16 0 0 1 0 32H138" fill="none" stroke="#fff" stroke-width="10"/>
+</svg>

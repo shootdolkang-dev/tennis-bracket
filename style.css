@@ -62,14 +62,11 @@ button:focus-visible { outline: 3px solid var(--blue-color-highlight); outline-o
 .bar { background: var(--blue-color-bg-primary); border-bottom: 1px solid var(--blue-color-line-primary); }
 .bar-in {
   max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200);
-  display: flex; align-items: center; justify-content: space-between; gap: var(--blue-spacing-150);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--blue-spacing-100) var(--blue-spacing-150);
 }
-.bar h1::before {
-  content: ""; display: inline-block; width: var(--blue-spacing-100); height: var(--blue-spacing-100);
-  margin-right: var(--blue-spacing-100); border-radius: var(--blue-radius-rounded);
-  background: var(--blue-color-fill-accent-primary); vertical-align: middle;
-}
-.info { display: grid; gap: var(--blue-spacing-25); margin-top: var(--blue-spacing-75); font-size: var(--blue-font-size-300); }
+.logo { flex: none; width: 96px; height: auto; }
+.bar-text { flex: 1; min-width: 0; }
+.info { flex-basis: 100%; display: grid; gap: var(--blue-spacing-25); font-size: var(--blue-font-size-300); }
 .info > div { display: flex; align-items: baseline; gap: var(--blue-spacing-100); }
 .info dt { flex: none; color: var(--blue-color-fg-tertiary); font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-bold); }
 .info dd { color: var(--blue-color-fg-secondary); }

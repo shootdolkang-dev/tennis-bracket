@@ -6,7 +6,7 @@ window.BRACKET_CONFIG = {
   // 참가 신청: 시트의 Apps Script를 웹 앱으로 배포한 주소(https://script.google.com/macros/s/…/exec)
   // 비워 두면 "참가 신청" 탭이 보이지 않음
   JOIN_API_URL: 'https://script.google.com/macros/s/AKfycbx306DesUgN-STfdtfM165uQFs5LskTNmHTBGKcKVadbH2Rjti1Pmn5Ogx1BtWZUwwG1g/exec',
-  TITLE: '비바테니스모임',
+  TITLE: '바비테니스모임',
   WHEN: '매주 금요일 저녁 8시~11시',
   WHERE: '테니스 엠파이어',
 };
