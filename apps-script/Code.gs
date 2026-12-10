@@ -129,14 +129,20 @@ function doGet() {
   try { return json_(joinState_()); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
 }
 
-/** 사이트가 참가/취소를 보낸다. 본문: {"name": "이름", "date": "2026-12-11", "attend": true} */
+/**
+ * 사이트가 참가/취소를 보낸다. 본문: {"name": "이름", "date": "2026-12-11", "attend": true}
+ * 게스트 추가·변경: {"action": "guest", "name": "이름", "gender": "남"|"여", "dates": ["2026-12-11", …]}
+ */
 function doPost(e) {
   const lock = LockService.getScriptLock();
   let out;
   try {
     lock.waitLock(15000);
     const req = JSON.parse(e.postData.contents);
-    out = setAttend_(String(req.name || '').trim(), String(req.date || ''), req.attend === true);
+    const name = String(req.name || '').trim();
+    out = req.action === 'guest'
+      ? setGuest_(name, String(req.gender || '').trim(), Array.isArray(req.dates) ? req.dates.map(String) : [])
+      : setAttend_(name, String(req.date || ''), req.attend === true);
   } catch (err) {
     out = { ok: false, error: String(err && err.message || err) };
   } finally {
@@ -148,36 +154,92 @@ function doPost(e) {
 /** 지금 시각(한국)을 yyyymmddHH 숫자로. 마감 비교용. */
 function nowKey_() { return Number(Utilities.formatDate(new Date(), CONFIG.TZ, 'yyyyMMddHH')); }
 
+/** 날짜 열 → "2026-12-11" */
+function dateStr_(d) {
+  const two = (n) => ('0' + n).slice(-2);
+  return d.ymd[0] + '-' + two(d.ymd[1]) + '-' + two(d.ymd[2]);
+}
+
+/** 참가 신청을 받는 날짜 열: 오늘 이후, 가까운 날부터 WEEKS_AHEAD 개 */
+function joinDates_(roster, today) {
+  return dateColumns_(roster).filter((d) => d.key >= today).sort((a, b) => a.key - b.key).slice(0, CONFIG.WEEKS_AHEAD);
+}
+
+/** 성별 칸 → 'M' | 'F' | '' */
+function genderCode_(v) {
+  const g = String(v == null ? '' : v).trim();
+  return /^(여|f|w)/i.test(g) ? 'F' : /^(남|m)/i.test(g) ? 'M' : '';
+}
+
 /**
  * 참가 현황: 오늘 이후 금요일 열(가까운 날부터 WEEKS_AHEAD 개)과 날짜별 참가자 이름, 고를 수 있는 이름 목록.
- * 이름만 내보낸다(성별·실력 등 다른 열은 내보내지 않음).
+ * 이름과 성별(이름 칩 색용)만 내보낸다. 실력·시작년월 등 다른 열은 내보내지 않는다.
+ * guests: 받는 날짜 중 하루라도 체크된 게스트 [{name, gender, dates}]
  */
 function joinState_() {
   const roster = readRoster_();
   const now = nowKey_(), today = Math.floor(now / 100);
-  const members = [];
+  const nameOf = (r) => String(r[roster.nameCol]).trim();
+  const members = [], genders = {};
   roster.values.forEach((r, i) => {
-    const name = String(r[roster.nameCol]).trim();
-    if (roster.isMember(r, i) && !roster.isGuest(r) && members.indexOf(name) < 0) members.push(name);
+    if (!roster.isMember(r, i)) return;
+    const name = nameOf(r);
+    const g = roster.genderCol >= 0 ? genderCode_(r[roster.genderCol]) : '';
+    if (g && !genders[name]) genders[name] = g;
+    if (!roster.isGuest(r) && members.indexOf(name) < 0) members.push(name);
   });
-  const dates = dateColumns_(roster)
-    .filter((d) => d.key >= today)
-    .sort((a, b) => a.key - b.key)
-    .slice(0, CONFIG.WEEKS_AHEAD)
-    .map((d) => {
-      const names = [];
-      roster.values.forEach((r, i) => {
-        const name = String(r[roster.nameCol]).trim();
-        if (roster.isMember(r, i) && isChecked_(r[d.col]) && names.indexOf(name) < 0) names.push(name);
-      });
-      const two = (n) => ('0' + n).slice(-2);
-      return {
-        date: d.ymd[0] + '-' + two(d.ymd[1]) + '-' + two(d.ymd[2]),
-        closed: now >= d.key * 100 + CONFIG.CLOSE_HOUR,
-        names: names,
-      };
+  const cols = joinDates_(roster, today);
+  const dates = cols.map((d) => {
+    const names = [];
+    roster.values.forEach((r, i) => {
+      const name = nameOf(r);
+      if (roster.isMember(r, i) && isChecked_(r[d.col]) && names.indexOf(name) < 0) names.push(name);
     });
-  return { ok: true, closeHour: CONFIG.CLOSE_HOUR, members: members, dates: dates };
+    return { date: dateStr_(d), closed: now >= d.key * 100 + CONFIG.CLOSE_HOUR, names: names };
+  });
+  const guests = [];
+  roster.values.forEach((r, i) => {
+    if (!roster.isMember(r, i) || !roster.isGuest(r)) return;
+    const on = cols.filter((d) => isChecked_(r[d.col])).map(dateStr_);
+    if (on.length) guests.push({ name: nameOf(r), gender: genders[nameOf(r)] || '', dates: on });
+  });
+  return { ok: true, closeHour: CONFIG.CLOSE_HOUR, members: members, genders: genders, guests: guests, dates: dates };
+}
+
+/**
+ * 게스트를 추가하거나(빈 게스트 줄에 이름·성별을 적고 날짜 체크), 같은 이름의 게스트가 있으면 날짜를 바꾼다.
+ * 마감 전 날짜만 바꾼다(dates 에 든 날짜는 체크, 빠진 날짜는 해제). 마감된 날짜의 체크는 건드리지 않는다.
+ * 빈 줄이 없으면, 앞으로의 날짜에 체크가 하나도 없는(지난 주에 왔던) 게스트 줄을 덮어쓴다.
+ */
+function setGuest_(name, gender, dates) {
+  const roster = readRoster_();
+  if (!name) throw new Error('게스트 이름을 적어 주세요.');
+  if (name.length > 12) throw new Error('이름은 12자까지 적을 수 있어요.');
+  if (gender !== '남' && gender !== '여') throw new Error('성별을 골라 주세요.');
+  const now = nowKey_(), today = Math.floor(now / 100);
+  const open = joinDates_(roster, today).filter((d) => now < d.key * 100 + CONFIG.CLOSE_HOUR);
+  const want = open.filter((d) => dates.indexOf(dateStr_(d)) >= 0);
+  if (want.length !== dates.length) throw new Error('마감됐거나 신청을 받지 않는 날짜가 있어요. 새로고침해 주세요.');
+  const v = roster.values, nameOf = (r) => String(r[roster.nameCol]).trim();
+  if (v.some((r, i) => roster.isMember(r, i) && !roster.isGuest(r) && nameOf(r) === name)) {
+    throw new Error('회원과 같은 이름이에요. 다른 이름으로 적어 주세요.');
+  }
+  const rows = [];
+  v.forEach((r, i) => { if (i > roster.head && roster.isGuest(r)) rows.push(i); });
+  if (!rows.length) throw new Error('시트에 게스트 줄이 없어요. 운영자에게 알려 주세요.');
+  const upcoming = dateColumns_(roster).filter((d) => d.key >= today);
+  let row = rows.filter((i) => nameOf(v[i]) === name)[0];
+  if (row === undefined) {
+    if (!want.length) throw new Error('참가할 날짜를 골라 주세요.');
+    row = rows.filter((i) => nameOf(v[i]) === '')[0];
+    if (row === undefined) row = rows.filter((i) => !upcoming.some((d) => isChecked_(v[i][d.col])))[0];
+    if (row === undefined) throw new Error('게스트 자리가 꽉 찼어요. 운영자에게 알려 주세요.');
+  }
+  roster.sheet.getRange(row + 1, roster.nameCol + 1).setValue(name);
+  if (roster.genderCol >= 0) roster.sheet.getRange(row + 1, roster.genderCol + 1).setValue(gender);
+  open.forEach((d) => roster.sheet.getRange(row + 1, d.col + 1).setValue(want.indexOf(d) >= 0));
+  SpreadsheetApp.flush();
+  return joinState_();
 }
 
 /** 한 사람의 한 날짜 참가를 켜거나 끈다. 마감 뒤에는 바꿀 수 없다. 바뀐 뒤의 참가 현황을 돌려준다. */

@@ -21,6 +21,7 @@
   --blue-color-line-primary: rgba(0,0,0,0.1);
   --blue-color-line-secondary: rgba(0,0,0,0.05);
   --blue-color-line-accent: #1A7CFF;
+  --gender-m: #1A7CFF; --gender-f: #F0509B; --gender-f-soft: #FFE3F0; --gender-f-strong: #C2277A;
   --blue-color-state-hover-on-white: rgba(0,0,0,0.04);
   --blue-color-highlight: rgba(26,124,255,0.25);
   --blue-shadow-level1: 0px 2px 4px rgba(0,0,0,0.08);
@@ -200,6 +201,35 @@ main { max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200) var(--
 .chip[aria-pressed="true"] .chip-n { background: var(--blue-color-bg-primary); color: var(--blue-color-fg-accent); }
 .chip:hover { background: var(--blue-color-fill-secondary); }
 .chip[aria-pressed="true"] { background: var(--blue-color-fill-accent-primary); border-color: var(--blue-color-fill-accent-primary); color: var(--blue-color-fg-inverse); font-weight: var(--blue-font-weight-bold); }
+
+/* 성별 색: 남 파랑, 여 분홍 */
+.chip.g-m { border-color: var(--gender-m); }
+.chip.g-f { border-color: var(--gender-f); }
+.chip.g-m[aria-pressed="true"] { background: var(--gender-m); border-color: var(--gender-m); }
+.chip.g-f[aria-pressed="true"] { background: var(--gender-f); border-color: var(--gender-f); }
+.chip.g-f[aria-pressed="true"] .chip-n { color: var(--gender-f); }
+.chip.g-f .chip-n { background: var(--gender-f-soft); color: var(--gender-f-strong); }
+
+/* 게스트 추가 */
+.chip-add { border-style: dashed; border-color: var(--blue-color-line-accent); color: var(--blue-color-fg-accent); }
+.chip-add[aria-expanded="true"] { background: var(--blue-color-fill-accent-tertiary); }
+.chip:disabled { opacity: .6; cursor: default; }
+.guest-form {
+  margin-top: var(--blue-spacing-150); padding: var(--blue-spacing-150);
+  border: 1px dashed var(--blue-color-line-accent); border-radius: var(--blue-radius-large);
+  display: grid; gap: var(--blue-spacing-150);
+}
+.guest-form[hidden] { display: none; }
+.guest-form .chips { margin-top: var(--blue-spacing-75); }
+.field-label { display: block; font-size: var(--blue-font-size-200); font-weight: var(--blue-font-weight-bold); color: var(--blue-color-fg-secondary); }
+.input {
+  display: block; width: 100%; max-width: 240px; min-height: 44px; margin-top: var(--blue-spacing-75);
+  padding: 0 var(--blue-spacing-150); border: 1px solid var(--blue-color-line-primary); border-radius: var(--blue-radius-medium);
+  background: var(--blue-color-bg-primary); color: inherit; font: inherit; font-size: 16px;
+}
+.input:focus { outline: 2px solid var(--blue-color-line-accent); outline-offset: 1px; }
+.guest-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--blue-spacing-100) var(--blue-spacing-150); }
+.guest-note { font-size: var(--blue-font-size-300); color: var(--blue-color-fg-secondary); }
 
 /* 이름 표기 */
 .team { display: flex; flex-wrap: wrap; gap: var(--blue-spacing-50) var(--blue-spacing-100); }

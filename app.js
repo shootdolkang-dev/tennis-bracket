@@ -12,6 +12,11 @@
   const joinUrl = cfg.JOIN_API_URL || '';
   let join = null;      // 참가 현황 {members, dates:[{date, closed, names}], closeHour}
   let joinBusy = false;
+  let guestOpen = false; // 게스트 추가 칸이 열려 있는지
+  let guest = { name: '', gender: '', dates: [] };
+  let guestNote = '';
+  // 성별에 따른 칩 테두리 색(참가 신청 웹 앱이 알려 준 이름만)
+  const gClass = (p) => { const g = join && join.genders && join.genders[p]; return g === 'M' ? ' g-m' : g === 'F' ? ' g-f' : ''; };
 
   function load() { try { return localStorage.getItem(STORE_KEY) || ''; } catch (e) { return ''; } }
   function save(v) { try { localStorage.setItem(STORE_KEY, v); } catch (e) { /* 저장 불가 환경 */ } }
@@ -61,7 +66,7 @@
     for (const p of current.players) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip';
+      b.className = 'chip' + gClass(p);
       b.setAttribute('aria-pressed', String(p === me));
       const n = current.games[p] || 0;
       b.innerHTML = `${esc(p)}<span class="chip-n">${n}</span>`;
@@ -196,6 +201,7 @@
       joinMsg(e.message + ' 잠시 후 새로고침해 주세요.');
     }
     renderJoin();
+    if (current) render(); // 대진표 탭 이름 칩에도 성별 색
   }
 
   async function toggleJoin(date, attend) {
@@ -218,6 +224,123 @@
     renderJoin();
   }
 
+  const dateLabel = (date) => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일`; };
+
+  async function submitGuest() {
+    if (joinBusy) return;
+    const name = guest.name.trim();
+    const known = (join.guests || []).some((g) => g.name === name);
+    if (!name) { guestNote = '게스트 이름을 적어 주세요.'; return renderJoin(); }
+    if (!guest.gender) { guestNote = '성별을 골라 주세요.'; return renderJoin(); }
+    if (!guest.dates.length && !known) { guestNote = '참가할 날짜를 골라 주세요.'; return renderJoin(); }
+    joinBusy = true;
+    guestNote = '';
+    renderJoin();
+    try {
+      join = await joinCall({ action: 'guest', name, gender: guest.gender, dates: guest.dates });
+      guestNote = guest.dates.length
+        ? `${name}님을 ${guest.dates.map(dateLabel).join(', ')}에 게스트로 넣었어요.`
+        : `${name}님의 참가를 취소했어요.`;
+      guest = { name: '', gender: '', dates: [] };
+    } catch (e) {
+      guestNote = e.message;
+      try { join = await joinCall(); } catch (e2) { /* 현황은 그대로 둔다 */ }
+    }
+    joinBusy = false;
+    renderJoin();
+  }
+
+  // 게스트 추가 칸: 이름·성별·참가할 날짜. 이미 추가된 게스트를 누르면 그 사람의 날짜를 바꿀 수 있다.
+  function renderGuest() {
+    const box = $('guest-form');
+    box.hidden = !guestOpen || !join.guests;
+    box.innerHTML = '';
+    if (box.hidden) return;
+    const open = join.dates.filter((d) => !d.closed);
+    guest.dates = guest.dates.filter((x) => open.some((d) => d.date === x));
+    const chip = (text, cls, pressed, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + cls;
+      b.setAttribute('aria-pressed', String(pressed));
+      b.textContent = text;
+      b.disabled = joinBusy;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const field = (label) => {
+      const f = document.createElement('div');
+      f.className = 'field';
+      f.innerHTML = `<span class="field-label">${label}</span>`;
+      box.appendChild(f);
+      return f;
+    };
+    const row = () => { const r = document.createElement('div'); r.className = 'chips'; return r; };
+
+    if (join.guests.length) {
+      const f = field('추가된 게스트 (누르면 날짜를 바꿀 수 있어요)');
+      const r = row();
+      for (const g of join.guests) {
+        r.appendChild(chip(g.name, gClass(g.name), g.name === guest.name.trim(), () => {
+          guest = { name: g.name, gender: g.gender === 'F' ? '여' : g.gender === 'M' ? '남' : '', dates: g.dates.slice() };
+          guestNote = '';
+          renderJoin();
+        }));
+      }
+      f.appendChild(r);
+    }
+
+    const fn = field('게스트 이름');
+    const input = document.createElement('input');
+    input.id = 'guest-name';
+    input.className = 'input';
+    input.type = 'text';
+    input.maxLength = 12;
+    input.autocomplete = 'off';
+    input.placeholder = '예: 홍길동';
+    input.value = guest.name;
+    input.disabled = joinBusy;
+    input.addEventListener('input', () => { guest.name = input.value; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitGuest(); });
+    fn.appendChild(input);
+
+    const fg = field('성별');
+    const rg = row();
+    for (const [v, cls] of [['남', ' g-m'], ['여', ' g-f']]) {
+      rg.appendChild(chip(v, cls, guest.gender === v, () => { guest.gender = v; renderJoin(); }));
+    }
+    fg.appendChild(rg);
+
+    const fd = field('참가할 날짜');
+    if (open.length) {
+      const rd = row();
+      for (const d of open) {
+        rd.appendChild(chip(dateLabel(d.date), '', guest.dates.includes(d.date), () => {
+          guest.dates = guest.dates.includes(d.date) ? guest.dates.filter((x) => x !== d.date) : guest.dates.concat(d.date);
+          renderJoin();
+        }));
+      }
+      fd.appendChild(rd);
+    } else {
+      fd.insertAdjacentHTML('beforeend', '<p class="muted small">지금 신청을 받는 날짜가 없어요.</p>');
+    }
+
+    const known = join.guests.some((g) => g.name === guest.name.trim());
+    const act = document.createElement('div');
+    act.className = 'guest-actions';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'join-btn';
+    ok.setAttribute('aria-pressed', 'true');
+    ok.textContent = joinBusy ? '저장 중…' : known ? '날짜 저장' : '게스트 추가';
+    ok.disabled = joinBusy;
+    ok.addEventListener('click', submitGuest);
+    act.appendChild(ok);
+    if (guestNote) act.insertAdjacentHTML('beforeend', `<p class="guest-note" role="status">${esc(guestNote)}</p>`);
+    box.appendChild(act);
+    if (known) box.insertAdjacentHTML('beforeend', '<p class="join-note">날짜를 모두 빼고 저장하면 참가가 취소돼요.</p>');
+  }
+
   function renderJoin() {
     if (!join) return;
     $('join-rule').textContent = `금요일 ${hourText(join.closeHour)}에 마감돼요. 그 전까지는 언제든 바꿀 수 있어요.`;
@@ -230,7 +353,7 @@
     for (const p of join.members.slice().sort((a, b) => a.localeCompare(b, 'ko'))) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip';
+      b.className = 'chip' + gClass(p);
       b.setAttribute('aria-pressed', String(p === me));
       b.textContent = p;
       b.addEventListener('click', () => {
@@ -242,6 +365,21 @@
       });
       box.appendChild(b);
     }
+    if (join.guests) { // 예전 버전 웹 앱이면 게스트 추가를 숨긴다
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'chip chip-add';
+      add.setAttribute('aria-expanded', String(guestOpen));
+      add.textContent = '+ 게스트 추가';
+      add.addEventListener('click', () => {
+        guestOpen = !guestOpen;
+        guestNote = '';
+        renderJoin();
+        if (guestOpen) $('guest-name').focus();
+      });
+      box.appendChild(add);
+    }
+    renderGuest();
 
     const wrap = $('join-dates');
     wrap.innerHTML = '';
