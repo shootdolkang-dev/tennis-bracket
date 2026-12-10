@@ -127,17 +127,18 @@ main { max-width: 720px; margin: 0 auto; padding: var(--blue-spacing-200) var(--
 
 /* 생성 규칙 */
 .rules { list-style: none; padding: 0; margin-top: var(--blue-spacing-150); }
-.rules li {
+.rules > li {
   display: grid; grid-template-columns: 28px 1fr; gap: var(--blue-spacing-150); align-items: start;
   padding: var(--blue-spacing-150) 0; border-top: 1px solid var(--blue-color-line-secondary);
 }
-.rules li:first-child { border-top: none; }
-.rules li:last-child { padding-bottom: 0; }
+.rules > li:first-child { border-top: none; }
+.rules > li:last-child { padding-bottom: 0; }
 .rule-no {
   display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--blue-radius-rounded);
   background: var(--blue-color-fill-accent-secondary); color: var(--blue-color-fg-accent-strong);
   font-size: var(--blue-font-size-300); font-weight: var(--blue-font-weight-bold);
 }
+.sub { list-style: disc; margin: var(--blue-spacing-50) 0 0; padding-left: 18px; display: grid; gap: var(--blue-spacing-25); font-size: var(--blue-font-size-300); color: var(--blue-color-fg-secondary); }
 .rules p, .notes { font-size: var(--blue-font-size-300); color: var(--blue-color-fg-secondary); }
 .rules p { margin-top: var(--blue-spacing-25); }
 .notes { margin: var(--blue-spacing-150) 0 0; padding-left: var(--blue-spacing-250); display: grid; gap: var(--blue-spacing-75); }
