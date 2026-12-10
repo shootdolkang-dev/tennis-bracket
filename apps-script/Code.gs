@@ -35,6 +35,7 @@ const CONFIG = {
   HOUR: 17,                           // 매주 금요일 자동 생성 시각
   WEEKS_AHEAD: 5,                     // 참가 신청을 받는 금요일 수(이번 주 포함)
   CLOSE_HOUR: 12,                     // 참가 신청 마감: 그 금요일 이 시각(낮 12시)
+  GUEST_CLOSE_HOUR: 16,               // 게스트 추가 마감: 그 금요일 이 시각(오후 4시). 대진표 생성(HOUR)보다 앞이어야 한다
   TZ: 'Asia/Seoul',
 };
 
@@ -195,7 +196,11 @@ function joinState_() {
       const name = nameOf(r);
       if (roster.isMember(r, i) && isChecked_(r[d.col]) && names.indexOf(name) < 0) names.push(name);
     });
-    return { date: dateStr_(d), closed: now >= d.key * 100 + CONFIG.CLOSE_HOUR, names: names };
+    return {
+      date: dateStr_(d), names: names,
+      closed: now >= d.key * 100 + CONFIG.CLOSE_HOUR,
+      guestClosed: now >= d.key * 100 + CONFIG.GUEST_CLOSE_HOUR,
+    };
   });
   const guests = [];
   roster.values.forEach((r, i) => {
@@ -203,12 +208,12 @@ function joinState_() {
     const on = cols.filter((d) => isChecked_(r[d.col])).map(dateStr_);
     if (on.length) guests.push({ name: nameOf(r), gender: genders[nameOf(r)] || '', dates: on });
   });
-  return { ok: true, closeHour: CONFIG.CLOSE_HOUR, members: members, genders: genders, guests: guests, dates: dates };
+  return { ok: true, closeHour: CONFIG.CLOSE_HOUR, guestCloseHour: CONFIG.GUEST_CLOSE_HOUR, members: members, genders: genders, guests: guests, dates: dates };
 }
 
 /**
  * 게스트를 추가하거나(빈 게스트 줄에 이름·성별을 적고 날짜 체크), 같은 이름의 게스트가 있으면 날짜를 바꾼다.
- * 마감 전 날짜만 바꾼다(dates 에 든 날짜는 체크, 빠진 날짜는 해제). 마감된 날짜의 체크는 건드리지 않는다.
+ * 게스트 마감(GUEST_CLOSE_HOUR) 전 날짜만 바꾼다(dates 에 든 날짜는 체크, 빠진 날짜는 해제). 마감된 날짜의 체크는 건드리지 않는다.
  * 빈 줄이 없으면, 앞으로의 날짜에 체크가 하나도 없는(지난 주에 왔던) 게스트 줄을 덮어쓴다.
  */
 function setGuest_(name, gender, dates) {
@@ -217,7 +222,7 @@ function setGuest_(name, gender, dates) {
   if (name.length > 12) throw new Error('이름은 12자까지 적을 수 있어요.');
   if (gender !== '남' && gender !== '여') throw new Error('성별을 골라 주세요.');
   const now = nowKey_(), today = Math.floor(now / 100);
-  const open = joinDates_(roster, today).filter((d) => now < d.key * 100 + CONFIG.CLOSE_HOUR);
+  const open = joinDates_(roster, today).filter((d) => now < d.key * 100 + CONFIG.GUEST_CLOSE_HOUR);
   const want = open.filter((d) => dates.indexOf(dateStr_(d)) >= 0);
   if (want.length !== dates.length) throw new Error('마감됐거나 신청을 받지 않는 날짜가 있어요. 새로고침해 주세요.');
   const v = roster.values, nameOf = (r) => String(r[roster.nameCol]).trim();

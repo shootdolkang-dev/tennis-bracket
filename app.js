@@ -256,7 +256,8 @@
     box.hidden = !guestOpen || !join.guests;
     box.innerHTML = '';
     if (box.hidden) return;
-    const open = join.dates.filter((d) => !d.closed);
+    // 게스트는 회원 마감(낮 12시) 뒤에도 게스트 마감(오후 4시)까지 넣을 수 있다
+    const open = join.dates.filter((d) => !(d.guestClosed === undefined ? d.closed : d.guestClosed));
     guest.dates = guest.dates.filter((x) => open.some((d) => d.date === x));
     const chip = (text, cls, pressed, onClick) => {
       const b = document.createElement('button');
@@ -311,7 +312,7 @@
     }
     fg.appendChild(rg);
 
-    const fd = field('참가할 날짜');
+    const fd = field(join.guestCloseHour ? `참가할 날짜 (금요일 ${hourText(join.guestCloseHour)}까지)` : '참가할 날짜');
     if (open.length) {
       const rd = row();
       for (const d of open) {
