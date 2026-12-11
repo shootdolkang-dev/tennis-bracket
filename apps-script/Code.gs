@@ -561,6 +561,7 @@ function courtsByRound(courts, rounds) {
  *     게임 수가 같다면 직전 라운드에 쉰 사람이 또 쉬지 않게 한다(연속 대기 피하기).
  *  2. 대회팀은 teamGames 게임까지 같은 편으로.
  *  3. 남복은 남복끼리, 여복은 여복끼리. 안 되면 혼복 대 혼복.
+ *     남복·여복 횟수가 한 사람에게 몰리지 않게, 남녀가 섞인 코트에 많이 들어간 사람은 다음엔 덜 들어가게 한다.
  *  4. 같은 파트너·같은 상대가 되풀이되지 않게. 여러 번 만날수록 감점이 커져서, 같은 상대를 계속 만나느니
  *     남복·여복을 한 번 양보하고 섞는다.
  *  5. 두 팀 실력 합이 비슷하게, 한 코트 안 실력 차가 크지 않게. (CONFIG.USE_SKILL 이 켜져 있을 때만. 꺼져 있으면 모두 같은 실력으로 봄)
@@ -592,6 +593,9 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
   const plan = Array.isArray(courts) ? courts : new Array(rounds).fill(courts);
   let seats = 0; // 이번 라운드에 코트에 들어가는 인원
   let rested = {}; // 직전 라운드에 쉰 사람
+  const mixed = {}; // 남녀가 섞인 코트(혼복·믹스)에서 뛴 횟수
+  let least = [0, 0]; // 그 횟수의 성별 최솟값 [남, 여]
+  const over = (p) => (mixed[p] || 0) - least[woman[p]]; // 같은 성별에서 가장 적게 섞인 사람보다 몇 번 더 섞였나
 
   const pairCost = (a, b) => {
     const k = partner[key(a, b)] || 0;
@@ -605,6 +609,7 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
     const w1 = woman[a] + woman[b], w2 = woman[x] + woman[y], w = w1 + w2;
     if (w === 2) c += w1 === 1 ? 20 : 50;      // 혼복 대 혼복 / 여복 대 남복
     else if (w === 1 || w === 3) c += 35;      // 한 명만 다른 성별
+    if (w > 0 && w < 4) c += 20 * (over(a) + over(b) + over(x) + over(y)); // 섞인 코트는 덜 들어간 사람부터
     const la = level[a], lb = level[b], lx = level[x], ly = level[y];
     c += 5 * Math.abs(la + lb - lx - ly) + 2 * (Math.max(la, lb, lx, ly) - Math.min(la, lb, lx, ly));
     return c;
@@ -654,8 +659,12 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
       partner[key(x, y)] = (partner[key(x, y)] || 0) + 1;
       [[a, x], [a, y], [b, x], [b, y]].forEach((q) => { opponent[key(q[0], q[1])] = (opponent[key(q[0], q[1])] || 0) + 1; });
       [a, b, x, y].forEach((p) => { games[p]++; });
+      const w = woman[a] + woman[b] + woman[x] + woman[y];
+      if (w > 0 && w < 4) [a, b, x, y].forEach((p) => { mixed[p] = (mixed[p] || 0) + 1; });
       matches.push({ court: k / 4 + 1, teams: [[a, b], [x, y]], kind: kindOf(woman[a] + woman[b], woman[x] + woman[y]) });
     }
+    least = [Infinity, Infinity];
+    names.forEach((p) => { least[woman[p]] = Math.min(least[woman[p]], mixed[p] || 0); });
     out.push({ matches: matches, waiting: best.slice(seats) });
     rested = {};
     best.slice(seats).forEach((p) => { rested[p] = 1; });
