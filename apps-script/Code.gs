@@ -558,6 +558,7 @@ function courtsByRound(courts, rounds) {
  * players: [{name, gender, level(1~5), team}] → [{matches: [{court, teams: [[a,b],[c,d]]}], waiting: [name]}]
  * 우선순위(위가 먼저):
  *  1. 인당 게임 수를 고르게 — 게임 수가 적은 사람부터 코트에 넣는다(차이 1 이내).
+ *     게임 수가 같다면 직전 라운드에 쉰 사람이 또 쉬지 않게 한다(연속 대기 피하기).
  *  2. 대회팀은 teamGames 게임까지 같은 편으로.
  *  3. 남복은 남복끼리, 여복은 여복끼리. 안 되면 혼복 대 혼복.
  *  4. 같은 파트너·같은 상대가 되풀이되지 않게. 여러 번 만날수록 감점이 커져서, 같은 상대를 계속 만나느니
@@ -590,6 +591,7 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
   for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (mates(names[i], names[j])) pairs.push([names[i], names[j]]);
   const plan = Array.isArray(courts) ? courts : new Array(rounds).fill(courts);
   let seats = 0; // 이번 라운드에 코트에 들어가는 인원
+  let rested = {}; // 직전 라운드에 쉰 사람
 
   const pairCost = (a, b) => {
     const k = partner[key(a, b)] || 0;
@@ -612,6 +614,7 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
     let c = 0;
     for (let k = 0; k < seats; k += 4) c += courtCost(o[k], o[k + 1], o[k + 2], o[k + 3]);
     for (let k = 0; k < seats; k++) c += 1000 * games[o[k]];
+    for (let k = seats; k < n; k++) if (rested[o[k]]) c += 600; // 연달아 쉬면 감점(게임 수 고르게보다는 약하고 나머지보다는 강하게)
     // 목표를 못 채운 대회팀: 갈라지면(한 명만 뛰거나, 둘 다 뛰는데 다른 편) 큰 감점, 둘이 함께 쉬면 가점.
     for (let t = 0; t < pairs.length; t++) {
       const a = pairs[t][0], b = pairs[t][1];
@@ -654,6 +657,8 @@ function generateBracket(players, courts, rounds, rng, teamGames) {
       matches.push({ court: k / 4 + 1, teams: [[a, b], [x, y]], kind: kindOf(woman[a] + woman[b], woman[x] + woman[y]) });
     }
     out.push({ matches: matches, waiting: best.slice(seats) });
+    rested = {};
+    best.slice(seats).forEach((p) => { rested[p] = 1; });
   }
   return out;
 }
